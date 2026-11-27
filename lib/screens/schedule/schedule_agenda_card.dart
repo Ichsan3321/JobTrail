@@ -13,17 +13,34 @@ import 'schedule_format.dart';
 /// The Agenda model has no title/duration/mode/reminder yet, so: title falls
 /// back to [AgendaType.label], duration and reminder rows are hidden, and the
 /// location row uses the default video icon. No values are invented.
+///
+/// The trailing ⋮ menu (W13-024) offers "Ubah" and "Hapus". An action whose
+/// callback is null is listed but disabled, and [actionsNote] explains why
+/// (e.g. backend agenda edit/delete is gated), so the menu never looks broken.
 class ScheduleAgendaCard extends StatelessWidget {
   const ScheduleAgendaCard({
     super.key,
     required this.agenda,
     required this.application,
     required this.onTap,
+    this.onEdit,
+    this.onDelete,
+    this.actionsNote,
     this.isPast = false,
   });
   final Agenda agenda;
   final Application application;
   final VoidCallback onTap;
+
+  /// "Ubah" menu action; null renders it disabled.
+  final VoidCallback? onEdit;
+
+  /// "Hapus" menu action; null renders it disabled.
+  final VoidCallback? onDelete;
+
+  /// Non-interactive explanation shown at the top of the menu when actions
+  /// are gated.
+  final String? actionsNote;
 
   /// Elapsed agendas are shown dimmed, not hidden.
   final bool isPast;
@@ -87,7 +104,8 @@ class ScheduleAgendaCard extends StatelessWidget {
               key: ValueKey('agenda-${agenda.id}'),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                // Right/top inset is smaller: the 44 px ⋮ target sits there.
+                padding: const EdgeInsets.fromLTRB(16, 6, 4, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -132,14 +150,10 @@ class ScheduleAgendaCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const Icon(
-                          Icons.chevron_right,
-                          size: 18,
-                          color: AppColors.navy,
-                        ),
+                        _menu(),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: 2),
                     // Model has no agenda title yet: fall back to type label.
                     Text(
                       agenda.type.label,
@@ -192,4 +206,77 @@ class ScheduleAgendaCard extends StatelessWidget {
       child: card,
     );
   }
+
+  Widget _menuLabel(
+    IconData icon,
+    String label, {
+    required bool enabled,
+    Color color = AppColors.navy,
+  }) {
+    // Disabled items keep their label but read as inactive (gated).
+    if (!enabled) color = AppColors.gray.withAlpha(140);
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          label,
+          style: _style(14, color: color, weight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+
+  Widget _menu() {
+    final note = actionsNote;
+    return PopupMenuButton<_AgendaAction>(
+      key: ValueKey('agenda-menu-${agenda.id}'),
+      tooltip: 'Aksi agenda',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      icon: const Icon(Icons.more_vert, size: 20, color: AppColors.gray),
+      style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+      onSelected: (action) => switch (action) {
+        _AgendaAction.edit => onEdit?.call(),
+        _AgendaAction.delete => onDelete?.call(),
+      },
+      itemBuilder: (context) => [
+        if (note != null)
+          PopupMenuItem<_AgendaAction>(
+            key: const ValueKey('agenda-menu-note'),
+            enabled: false,
+            child: Text(note, style: _style(12, color: AppColors.gray)),
+          ),
+        PopupMenuItem(
+          key: const ValueKey('agenda-menu-edit'),
+          value: _AgendaAction.edit,
+          enabled: onEdit != null,
+          child: _menuLabel(
+            Icons.edit_outlined,
+            'Ubah',
+            enabled: onEdit != null,
+          ),
+        ),
+        PopupMenuItem(
+          key: const ValueKey('agenda-menu-delete'),
+          value: _AgendaAction.delete,
+          enabled: onDelete != null,
+          child: _menuLabel(
+            Icons.delete_outline,
+            'Hapus',
+            enabled: onDelete != null,
+            // Destructive action: same red as the GSM Rejected token.
+            color: RecruitmentStatus.rejected.foreground,
+          ),
+        ),
+      ],
+    );
+  }
 }
+
+enum _AgendaAction { edit, delete }

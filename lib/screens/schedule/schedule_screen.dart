@@ -6,6 +6,8 @@ import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
 import 'add_agenda_sheet.dart';
+import 'agenda_action_gate.dart';
+import 'delete_agenda_dialog.dart';
 import 'schedule_agenda_card.dart';
 import 'schedule_format.dart';
 
@@ -56,6 +58,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   String? _revealId;
   JobTrailStore? _revealStore;
 
+  /// For an edit the old version is already in the snapshot: reveal only
+  /// once the agenda's revision reaches the receipt (null: mock or create).
+  int? _revealMinRevision;
+  bool _revealEdited = false;
+
+  /// One sheet/dialog intent at a time (fast double tap on a menu or Add).
+  bool _actionOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -99,6 +109,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _clearReveal() {
     _revealId = null;
     _revealStore = null;
+    _revealMinRevision = null;
+    _revealEdited = false;
   }
 
   /// Read live navigation state, not the IndexedStack's shared route state
@@ -124,19 +136,87 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// Opens the add sheet prefilled with the selected date (week view) or the
   /// related application (Agenda Terkait view), then focuses the new agenda.
   Future<void> _openAddSheet() async {
+    if (_actionOpen || !_canAdd) return;
     final appFilter = widget.navigation.scheduleApplicationId;
     final owner = store;
     _clearReveal();
-    final id = await showAddAgendaSheet(
-      context,
-      store: owner,
-      initialDate: appFilter == null ? _selectedDate : null,
-      initialApplicationId: appFilter,
-    );
+    _actionOpen = true;
+    final String? id;
+    try {
+      id = await showAddAgendaSheet(
+        context,
+        store: owner,
+        initialDate: appFilter == null ? _selectedDate : null,
+        initialApplicationId: appFilter,
+      );
+    } finally {
+      _actionOpen = false;
+    }
     if (id == null || !_ownsFeedback(owner)) return;
     _revealId = id;
     _revealStore = owner;
     _tryReveal();
+  }
+
+  /// "Ubah" (W13-024): the record and its revision are captured here, when
+  /// the user opens the intent, and handed to the sheet unchanged.
+  Future<void> _openEditSheet(String agendaId) async {
+    if (_actionOpen || !AgendaActionGate.canChange(store, agendaId)) return;
+    final owner = store;
+    final agenda = owner.agendaById(agendaId);
+    if (agenda == null) return;
+    final revision = owner.agendaRevision(agendaId);
+    _clearReveal();
+    _actionOpen = true;
+    final AgendaSaved? saved;
+    try {
+      saved = await showEditAgendaSheet(
+        context,
+        store: owner,
+        agenda: agenda,
+        expectedRevision: revision,
+      );
+    } finally {
+      _actionOpen = false;
+    }
+    if (saved == null || !_ownsFeedback(owner)) return;
+    _revealId = saved.id;
+    _revealStore = owner;
+    _revealEdited = true;
+    // Mock (null revisions) is synchronous, so the snapshot is already new.
+    _revealMinRevision =
+        saved.revision ?? (revision == null ? null : revision + 1);
+    _tryReveal();
+  }
+
+  /// "Hapus" (W13-024): revision captured before the dialog is shown.
+  Future<void> _deleteAgenda(String agendaId) async {
+    if (_actionOpen || !AgendaActionGate.canChange(store, agendaId)) return;
+    final owner = store;
+    final agenda = owner.agendaById(agendaId);
+    if (agenda == null) return;
+    final revision = owner.agendaRevision(agendaId);
+    _actionOpen = true;
+    final bool deleted;
+    try {
+      deleted = await showDeleteAgendaDialog(
+        context,
+        store: owner,
+        agenda: agenda,
+        expectedRevision: revision,
+      );
+    } finally {
+      _actionOpen = false;
+    }
+    if (!mounted || !deleted || !_ownsFeedback(owner)) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          key: ValueKey('schedule-delete-result'),
+          content: Text('Agenda dihapus'),
+        ),
+      );
   }
 
   /// Reveals [_revealId] once the snapshot contains it. A confirmed write
@@ -151,15 +231,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       if (store.phase != StorePhase.error) _clearReveal();
       return;
     }
+    final min = _revealMinRevision;
+    if (min != null && (agenda.revision ?? 0) < min) {
+      // Still the version before the edit: wait for a successful read.
+      if (store.phase != StorePhase.error) _clearReveal();
+      return;
+    }
+    final edited = _revealEdited;
     _clearReveal();
     if (!_ownsFeedback(owner) ||
         store.applicationById(agenda.applicationId) == null) {
       return;
     }
-    _reveal(agenda);
+    _reveal(agenda, edited: edited);
   }
 
-  void _reveal(Agenda agenda) {
+  void _reveal(Agenda agenda, {required bool edited}) {
     final appFilter = widget.navigation.scheduleApplicationId;
     final messenger = ScaffoldMessenger.of(context);
     final date = _dateOf(agenda);
@@ -182,7 +269,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         SnackBar(
           key: const ValueKey('schedule-saved-snackbar'),
           content: Text(
-            'Agenda tersimpan: ${ScheduleFormat.shortDayMonth(date)}, '
+            '${edited ? 'Agenda diperbarui' : 'Agenda tersimpan'}: '
+            '${ScheduleFormat.shortDayMonth(date)}, '
             '${ScheduleFormat.timeWib(agenda.scheduledAt)} WIB',
           ),
         ),
@@ -332,30 +420,54 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
       ),
       const SizedBox(width: AppSpacing.sm),
-      Tooltip(
-        message: 'Tambah agenda',
-        excludeFromSemantics: true,
-        child: Semantics(
-          button: true,
-          label: 'Tambah agenda',
-          child: Material(
-            color: AppColors.primary,
+      _addButton(),
+    ],
+  );
+
+  /// While gated (backend snapshot not loaded yet) the action reads as
+  /// disabled both visually (same surfaceContainerHighest + disabledColor
+  /// roles as the Home FAB) and in the accessibility tree, with a reason.
+  Widget _addButton() {
+    final enabled = _canAdd;
+    final theme = Theme.of(context);
+    final label = enabled ? 'Tambah agenda' : _addGatedLabel;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        key: const ValueKey('schedule-add-semantics'),
+        container: true,
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: Material(
+          key: const ValueKey('schedule-add-surface'),
+          color: enabled
+              ? AppColors.primary
+              : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          child: InkWell(
+            key: const ValueKey('schedule-add'),
             borderRadius: BorderRadius.circular(AppRadius.button),
-            child: InkWell(
-              key: const ValueKey('schedule-add'),
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              onTap: _canAdd ? _openAddSheet : null,
-              child: const SizedBox(
-                width: 48,
-                height: 48,
-                child: Icon(Icons.add, color: AppColors.white, size: 22),
+            onTap: enabled ? _openAddSheet : null,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(
+                Icons.add,
+                key: const ValueKey('schedule-add-icon'),
+                color: enabled ? AppColors.white : theme.disabledColor,
+                size: 22,
               ),
             ),
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
+
+  static const _addGatedLabel =
+      'Tambah agenda tersedia setelah data jadwal dimuat';
 
   Widget _monthRow(DateTime weekStart, DateTime weekEnd, DateTime today) {
     // JT-BUG-012: stop at the week that contains a supported-range bound.
@@ -840,6 +952,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             agenda: agenda,
             application: store.applicationById(agenda.applicationId)!,
             onTap: () => widget.navigation.openDetail(agenda.applicationId),
+            onEdit: AgendaActionGate.canChange(store, agenda.id)
+                ? () => _openEditSheet(agenda.id)
+                : null,
+            onDelete: AgendaActionGate.canChange(store, agenda.id)
+                ? () => _deleteAgenda(agenda.id)
+                : null,
+            actionsNote: AgendaActionGate.canChange(store, agenda.id)
+                ? null
+                : AgendaActionGate.gatedNote,
             isPast: agenda.scheduledAt.isBefore(store.referenceInstantUtc),
           ),
           const SizedBox(height: 10),
@@ -903,17 +1024,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onPressed: _canAdd ? _openAddSheet : null,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.white,
                 minimumSize: const Size(180, 48),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.button),
                 ),
               ),
-              child: Text(
+              // No explicit colour: the button's foreground role switches to
+              // the disabled colour while gated (white on grey was unreadable).
+              child: const Text(
                 '+ Tambah Agenda',
-                style: _text(
-                  14,
-                  color: AppColors.white,
-                  weight: FontWeight.w700,
+                style: TextStyle(
+                  fontFamily: AppTypography.bodyFamily,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),

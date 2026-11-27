@@ -8,6 +8,7 @@ import '../../models/agenda.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
 import '../../widgets/status_chip.dart';
+import 'agenda_action_gate.dart';
 import 'schedule_agenda_card.dart';
 import 'schedule_format.dart';
 
@@ -24,7 +25,42 @@ Future<String?> showAddAgendaSheet(
   required JobTrailStore store,
   DateTime? initialDate,
   String? initialApplicationId,
-}) => showModalBottomSheet<String>(
+}) async => (await _showAgendaSheet(
+  context,
+  AddAgendaSheet(
+    store: store,
+    initialDate: initialDate,
+    initialApplicationId: initialApplicationId,
+  ),
+))?.id;
+
+/// A saved agenda. [revision] is the server receipt revision (null in mock
+/// mode); the snapshot shows the saved version once its revision reaches it.
+typedef AgendaSaved = ({String id, int? revision});
+
+/// Opens the same sheet in edit mode (W13-024): prefilled from [agenda], the
+/// ID never changes and the update is sent as `SaveMode.update` with
+/// [expectedRevision]. The caller reads [expectedRevision] with
+/// `store.agendaRevision(agenda.id)` when the user opens the intent; the sheet
+/// replaces it only when the user explicitly resolves a revision conflict.
+Future<AgendaSaved?> showEditAgendaSheet(
+  BuildContext context, {
+  required JobTrailStore store,
+  required Agenda agenda,
+  required int? expectedRevision,
+}) => _showAgendaSheet(
+  context,
+  AddAgendaSheet(
+    store: store,
+    editing: agenda,
+    expectedRevision: expectedRevision,
+  ),
+);
+
+Future<AgendaSaved?> _showAgendaSheet(
+  BuildContext context,
+  AddAgendaSheet sheet,
+) => showModalBottomSheet<AgendaSaved>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -35,11 +71,7 @@ Future<String?> showAddAgendaSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.card)),
   ),
-  builder: (_) => AddAgendaSheet(
-    store: store,
-    initialDate: initialDate,
-    initialApplicationId: initialApplicationId,
-  ),
+  builder: (_) => sheet,
 );
 
 /// Agenda can only be planned for applications in an active selection stage
@@ -68,10 +100,19 @@ class AddAgendaSheet extends StatefulWidget {
     required this.store,
     this.initialDate,
     this.initialApplicationId,
+    this.editing,
+    this.expectedRevision,
   });
   final JobTrailStore store;
   final DateTime? initialDate;
   final String? initialApplicationId;
+
+  /// Agenda being edited (as read when the intent opened), or null for create.
+  final Agenda? editing;
+
+  /// Revision captured with [editing]; null in mock mode or before the
+  /// revision migration (backend edit then stays gated).
+  final int? expectedRevision;
 
   @override
   State<AddAgendaSheet> createState() => _AddAgendaSheetState();
@@ -83,7 +124,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   final _location = TextEditingController();
   final _notes = TextEditingController();
 
-  late final List<Application> _eligible;
+  late List<Application> _eligible;
   late final String? _initialAppId;
   // A prefill outside the supported range is ignored (JT-BUG-012).
   late final DateTime? _initialDate =
@@ -120,28 +161,93 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   bool _saving = false;
   bool _reloading = false;
 
+  /// Set once the sheet asked its route to close, so a second activation in
+  /// the same frame (double submit) cannot save or pop again.
+  bool _closing = false;
+
+  // ---- Edit mode (W13-024) ----
+
+  /// Version the edit draft is compared against: the agenda as read when the
+  /// intent opened, replaced only by an explicit conflict resolution.
+  late Agenda? _baseline = widget.editing;
+
+  /// Revision sent as `expectedRevision`. Captured by the caller when the
+  /// sheet opened; never refreshed silently from a newer snapshot.
+  late int? _expectedRevision = widget.expectedRevision;
+
+  /// Receipt revision of a confirmed update (snapshot shows it once reached).
+  int? _confirmedRevision;
+
+  /// JT002: the server holds a newer version. The draft is kept but locked
+  /// until the user loads the server version or keeps the draft.
+  bool _conflict = false;
+
+  /// The agenda left the snapshot; nothing can be saved under its ID.
+  bool _agendaGone = false;
+
+  /// Rebuilds the dropdown (its value is only read on creation) when the
+  /// draft is replaced by the server version.
+  int _draftGeneration = 0;
+
   JobTrailStore get store => widget.store;
+  Agenda? get _editing => widget.editing;
+  bool get _isEdit => _editing != null;
   bool get _locked =>
-      _saving || _reloading || _pending != null || _confirmedId != null;
+      _saving ||
+      _reloading ||
+      _pending != null ||
+      _confirmedId != null ||
+      _conflict ||
+      _agendaGone;
+
+  bool get _hasFreshRead =>
+      store.hasSnapshot && store.phase != StorePhase.error;
 
   /// A pending intent may be resent only after a successful read proved its
-  /// ID absent; a store in error state has no such proof.
+  /// ID absent; a store in error state has no such proof. An edit conflict
+  /// can only be reviewed against a fresh read.
   bool get _mustReload =>
       _confirmedId != null ||
-      (_pending != null && (_needsReload || store.phase == StorePhase.error));
+      (_pending != null && (_needsReload || store.phase == StorePhase.error)) ||
+      (_conflict && !_hasFreshRead);
 
   @override
   void initState() {
     super.initState();
-    _eligible =
-        store.applications
-            .where((a) => agendaEligibleStatuses.contains(a.status))
-            .toList()
-          ..sort((a, b) => a.company.compareTo(b.company));
-    final requested = widget.initialApplicationId;
+    final editing = _editing;
+    _eligible = _eligibleFor(editing?.applicationId);
+    final requested = editing?.applicationId ?? widget.initialApplicationId;
     // Prefill only when the item exists in the dropdown.
     _initialAppId = _eligible.any((a) => a.id == requested) ? requested : null;
     _appId = _initialAppId;
+    if (editing != null) _applyAgenda(editing);
+  }
+
+  /// Eligible parents; an edit keeps its current parent selectable even if
+  /// that application has since moved on (e.g. Offering).
+  List<Application> _eligibleFor(String? keepId) =>
+      store.applications
+          .where(
+            (a) => agendaEligibleStatuses.contains(a.status) || a.id == keepId,
+          )
+          .toList()
+        ..sort((a, b) => a.company.compareTo(b.company));
+
+  static TimeOfDay _timeOf(Agenda agenda) {
+    final civil = agenda.scheduledAt.toUtc().add(const Duration(hours: 7));
+    return TimeOfDay(hour: civil.hour, minute: civil.minute);
+  }
+
+  /// Fills the form from [agenda] (its WIB civil date and start time).
+  void _applyAgenda(Agenda agenda) {
+    _appId = _eligible.any((a) => a.id == agenda.applicationId)
+        ? agenda.applicationId
+        : null;
+    _type = agenda.type;
+    _date = AppDates.wibDate(agenda.scheduledAt);
+    _time = _timeOf(agenda);
+    _location.text = agenda.locationOrLink;
+    _notes.text = agenda.notes;
   }
 
   @override
@@ -151,28 +257,55 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     super.dispose();
   }
 
-  bool get _dirty =>
-      _appId != _initialAppId ||
-      _type != null ||
-      _date != _initialDate ||
-      _time != null ||
-      _location.text.trim().isNotEmpty ||
-      _notes.text.trim().isNotEmpty;
+  bool get _dirty {
+    final base = _baseline;
+    if (base == null) {
+      return _appId != _initialAppId ||
+          _type != null ||
+          _date != _initialDate ||
+          _time != null ||
+          _location.text.trim().isNotEmpty ||
+          _notes.text.trim().isNotEmpty;
+    }
+    return _appId != base.applicationId ||
+        _type != base.type ||
+        _date != AppDates.wibDate(base.scheduledAt) ||
+        _time != _timeOf(base) ||
+        _location.text.trim() != base.locationOrLink ||
+        _notes.text.trim() != base.notes;
+  }
+
+  /// Pops this sheet once, only while it is still the current route.
+  void _close([AgendaSaved? result]) {
+    if (_closing || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _closing = true;
+    Navigator.of(context).pop(result);
+  }
 
   Future<void> _handlePop(bool didPop) async {
     // A request in flight cannot be cancelled; keep the sheet until it settles.
-    if (didPop || _saving) return;
+    if (didPop || _saving || _closing) return;
     final navigator = Navigator.of(context);
     // A confirmed agenda has nothing to discard: hand its ID to the schedule,
-    // which reveals it once a read contains it.
-    if (_confirmedId == null && _dirty && !await _confirmDiscard()) return;
-    if (!mounted || _saving) return;
+    // which reveals it once a read contains it. A vanished one has nothing
+    // left to save.
+    if (_confirmedId == null &&
+        !_agendaGone &&
+        _dirty &&
+        !await _confirmDiscard()) {
+      return;
+    }
+    if (!mounted || _saving || _closing) return;
     final confirmed = _confirmedId;
     // The unknown or unseen write may have committed; reconcile by reading.
     if ((_pending != null || confirmed != null) && !store.isRefreshing) {
       store.refresh();
     }
-    navigator.pop(confirmed);
+    _closing = true;
+    navigator.pop(
+      confirmed == null ? null : (id: confirmed, revision: _confirmedRevision),
+    );
   }
 
   Future<bool> _confirmDiscard() async {
@@ -181,13 +314,15 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       builder: (context) => AlertDialog(
         key: const ValueKey('agenda-discard-dialog'),
         title: Text(
-          'Buang agenda ini?',
+          _isEdit ? 'Buang perubahan?' : 'Buang agenda ini?',
           style: _text(17, weight: FontWeight.w700),
         ),
         content: Text(
           _pending != null
               ? 'Status penyimpanan agenda ini belum pasti. Jika ditutup, '
                     'periksa daftar jadwal setelah data dimuat ulang.'
+              : _isEdit
+              ? 'Perubahan pada agenda ini belum disimpan dan akan hilang.'
               : 'Data yang sudah diisi belum disimpan dan akan hilang.',
           style: _text(14, color: AppColors.gray),
         ),
@@ -312,8 +447,46 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   static const _createConflict =
       'Agenda belum tersimpan. Ketuk Simpan untuk mencoba lagi.';
 
+  // Edit (W13-024).
+  static const _agendaMissing =
+      'Agenda ini sudah tidak tersedia. Tutup lalu periksa daftar jadwal.';
+  static const _editGated =
+      'Ubah agenda belum tersedia untuk data server. Tidak ada yang dikirim.';
+  static const _editReloadNeeded =
+      'Status penyimpanan perubahan belum pasti dan data terbaru belum '
+      'termuat. Ketuk "Muat ulang" untuk memeriksa; perubahan tidak dikirim '
+      'ulang otomatis.';
+  static const _editNotApplied =
+      'Perubahan belum tersimpan di server. Periksa draft lalu ketuk Simpan '
+      'Perubahan untuk mengirimnya lagi.';
+  static const _editConfirmedStale =
+      'Perubahan tersimpan di server, tetapi data terbaru belum termuat. '
+      'Ketuk "Muat ulang" untuk menampilkannya.';
+  static const _editConfirmedMissing =
+      'Perubahan sempat tersimpan, tetapi agenda tidak ada pada data terbaru. '
+      'Perubahan tidak dikirim ulang; periksa jadwal Anda.';
+  static const _conflictText =
+      'Agenda ini telah diubah di tempat lain sejak Anda membukanya, jadi '
+      'perubahan Anda belum disimpan. Draft Anda tetap ada. Tinjau versi '
+      'terbaru di bawah, lalu pilih salah satu.';
+  static const _conflictNeedsRead =
+      'Agenda ini telah diubah di tempat lain dan versi terbaru belum '
+      'termuat. Draft Anda tetap ada. Ketuk "Muat ulang" untuk meninjaunya.';
+  static const _keptDraft =
+      'Draft Anda dipertahankan dan akan menggantikan versi terbaru saat '
+      'Anda mengetuk Simpan Perubahan.';
+
   Future<void> _save() async {
-    if (_saving || _reloading || _confirmedId != null) return;
+    if (_saving ||
+        _reloading ||
+        _closing ||
+        _confirmedId != null ||
+        _conflict ||
+        _agendaGone) {
+      return;
+    }
+    // An edit with an unknown outcome is decided by a read, never resent.
+    if (_isEdit && _pending != null) return;
     var agenda = _pending;
     if (agenda == null) {
       setState(() {
@@ -323,7 +496,8 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       if (!_formKey.currentState!.validate()) return;
       final time = _time!;
       agenda = Agenda(
-        id: _agendaId ??= store.nextAgendaId(),
+        // Edit keeps the original ID; create allocates one per intent.
+        id: _editing?.id ?? (_agendaId ??= store.nextAgendaId()),
         applicationId: _appId!,
         type: _type!,
         scheduledAt: ScheduleFormat.parseWib(_date!, time.hour, time.minute),
@@ -331,18 +505,254 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         notes: _notes.text.trim(),
       );
     }
-    if (store.isConnected) {
+    if (_isEdit) {
+      if (store.isConnected) {
+        await _saveEditRemote(agenda);
+      } else {
+        _saveEditLocal(agenda);
+      }
+    } else if (store.isConnected) {
       await _saveRemote(agenda);
     } else {
       _saveLocal(agenda);
     }
   }
 
+  /// Mock edit: in-memory, same ID. Upsert would resurrect an agenda that was
+  /// deleted (or cascaded with its application) meanwhile, so check first.
+  void _saveEditLocal(Agenda draft) {
+    if (!store.allowsLocalWrites) {
+      setState(() => _error = _editGated);
+      return;
+    }
+    if (store.agendaById(draft.id) == null) {
+      _markGone();
+      return;
+    }
+    _saveLocal(draft);
+  }
+
+  /// Backend edit: `saveAgendaRemote(…, SaveMode.update)` with the revision
+  /// captured when the intent opened. Gated by [AgendaActionGate].
+  Future<void> _saveEditRemote(Agenda draft) async {
+    final revision = _expectedRevision;
+    if (!AgendaActionGate.remoteApproved || revision == null) {
+      setState(() => _error = _editGated);
+      return;
+    }
+    if (store.agendaById(draft.id) == null) {
+      _markGone();
+      return;
+    }
+    if (store.applicationById(draft.applicationId) == null) {
+      setState(() => _error = _parentMissing);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    var reloadConfirmed = false;
+    try {
+      final result = await store.saveAgendaRemote(
+        draft,
+        SaveMode.update,
+        expectedRevision: revision,
+      );
+      if (!mounted) return;
+      _confirmedRevision = result.receipt.revision;
+      if (result.snapshotCurrent) {
+        _finishSaved(result.receipt.id);
+      } else {
+        // Committed on the server: never resend it, only read again.
+        _confirmedId = result.receipt.id;
+        _error = _editConfirmedStale;
+        reloadConfirmed = true;
+      }
+    } on RepositoryFailure catch (failure) {
+      if (!mounted) return;
+      _handleEditFailure(draft, failure);
+    } catch (_) {
+      if (!mounted) return;
+      _handleEditFailure(
+        draft,
+        const RepositoryFailure(
+          RepositoryIssue.unexpected,
+          writeOutcomeUnknown: true,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (reloadConfirmed && mounted) await _reload();
+  }
+
+  void _handleEditFailure(Agenda draft, RepositoryFailure failure) {
+    final gone = _hasFreshRead && store.agendaById(draft.id) == null;
+    switch (failure.issue) {
+      case RepositoryIssue.busy:
+        // Nothing was sent; the draft and its revision stay as they are.
+        setState(() => _error = failure.issue.message);
+      case RepositoryIssue.revisionConflict:
+        // The store reconciled before rethrowing; the server kept its row.
+        gone ? _markGone() : setState(_enterConflict);
+      case RepositoryIssue.unavailable:
+        if (gone) {
+          _markGone();
+        } else if (_hasFreshRead &&
+            store.applicationById(draft.applicationId) == null) {
+          setState(() => _error = _parentMissing);
+        } else {
+          setState(() => _error = failure.issue.message);
+        }
+      case _
+          when failure.writeOutcomeUnknown ||
+              failure.issue == RepositoryIssue.network:
+        // Lock the draft until a read decides. The store re-reads only for
+        // an unknown outcome; a plain network failure proves nothing.
+        _pending = draft;
+        if (failure.writeOutcomeUnknown && _hasFreshRead) {
+          _reconcileEdit();
+        } else {
+          setState(() {
+            _needsReload = true;
+            _error = _editReloadNeeded;
+          });
+        }
+      default:
+        setState(() => _error = failure.issue.message);
+    }
+  }
+
+  void _enterConflict() {
+    _conflict = true;
+    _error = _hasFreshRead ? _conflictText : _conflictNeedsRead;
+  }
+
+  void _markGone() => setState(() {
+    _agendaGone = true;
+    _pending = null;
+    _needsReload = false;
+    _conflict = false;
+    _error = _agendaMissing;
+  });
+
+  static bool _samePayload(Agenda a, Agenda b) =>
+      a.applicationId == b.applicationId &&
+      a.type == b.type &&
+      a.scheduledAt.isAtSameMomentAs(b.scheduledAt) &&
+      a.locationOrLink.trim() == b.locationOrLink.trim() &&
+      a.notes == b.notes;
+
+  /// Whether the snapshot already shows the confirmed save of [id]. For an
+  /// edit the old version is in the snapshot too, so the revision decides.
+  bool _confirmedVisible(String id) {
+    final agenda = store.agendaById(id);
+    if (agenda == null) return false;
+    if (!_isEdit) return true;
+    final min = _confirmedRevision ?? (_expectedRevision ?? 0) + 1;
+    return (agenda.revision ?? 0) >= min;
+  }
+
+  /// Edit decisions after a read. Only a fresh snapshot decides anything.
+  void _reconcileEdit() {
+    if (!_hasFreshRead) {
+      setState(() {
+        _needsReload = _pending != null;
+        _error = _confirmedId != null
+            ? _editConfirmedStale
+            : _conflict
+            ? _conflictNeedsRead
+            : store.failure?.issue.message ?? _editReloadNeeded;
+      });
+      return;
+    }
+    final id = _editing!.id;
+    final current = store.agendaById(id);
+    final confirmed = _confirmedId;
+    if (confirmed != null) {
+      if (_confirmedVisible(confirmed)) {
+        _finishSaved(confirmed);
+      } else if (current == null) {
+        setState(() {
+          _confirmedGone = true;
+          _error = _editConfirmedMissing;
+        });
+      }
+      return;
+    }
+    if (current == null) {
+      _markGone();
+      return;
+    }
+    final draft = _pending;
+    if (draft != null) {
+      if (store.agendaRevision(id) == _expectedRevision) {
+        // The server still holds the captured revision: nothing applied. A
+        // user-driven resend with that same revision is safe.
+        setState(() {
+          _pending = null;
+          _needsReload = false;
+          _error = _editNotApplied;
+        });
+      } else if (_samePayload(current, draft)) {
+        _confirmedRevision = current.revision;
+        _finishSaved(id);
+      } else {
+        setState(() {
+          _pending = null;
+          _needsReload = false;
+          _enterConflict();
+        });
+      }
+      return;
+    }
+    if (_conflict) setState(_enterConflict);
+  }
+
+  /// Conflict choice 1: replace the draft with the server version and capture
+  /// its revision (the user approved a new intent).
+  void _useServerVersion() {
+    final server = store.agendaById(_editing!.id);
+    if (server == null) {
+      _markGone();
+      return;
+    }
+    setState(() {
+      _baseline = server;
+      _expectedRevision = store.agendaRevision(server.id);
+      _eligible = _eligibleFor(server.applicationId);
+      _applyAgenda(server);
+      _conflict = false;
+      _submitted = false;
+      _error = null;
+      _draftGeneration++;
+    });
+  }
+
+  /// Conflict choice 2: keep the draft and capture the server revision, so
+  /// the next explicit "Simpan Perubahan" replaces the newer version.
+  void _keepDraft() {
+    final server = store.agendaById(_editing!.id);
+    if (server == null) {
+      _markGone();
+      return;
+    }
+    setState(() {
+      _baseline = server;
+      _expectedRevision = store.agendaRevision(server.id);
+      _conflict = false;
+      _error = _keptDraft;
+    });
+  }
+
   /// Mock mode: in-memory store, synchronous.
   void _saveLocal(Agenda agenda) {
+    // A second activation in the same frame lands here after the first pop.
+    if (_closing || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     try {
       store.saveAgenda(agenda);
-      Navigator.of(context).pop(agenda.id);
+      _close((id: agenda.id, revision: null));
     } on StateError {
       setState(() => _error = _parentMissing);
     } on ArgumentError catch (e) {
@@ -409,7 +819,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   /// "Muat ulang": a read-only recovery. It refreshes the snapshot and never
   /// writes; the result decides whether the intent is saved or resendable.
   Future<void> _reload() async {
-    if (_saving || _reloading) return;
+    if (_saving || _reloading || _closing) return;
     setState(() => _reloading = true);
     try {
       await store.refresh();
@@ -420,6 +830,10 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   }
 
   void _reconcileIntent() {
+    if (_isEdit) {
+      _reconcileEdit();
+      return;
+    }
     final id = _confirmedId ?? _pending?.id;
     if (id == null) return;
     if (store.phase == StorePhase.error || !store.hasSnapshot) {
@@ -499,9 +913,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _confirmedId = id;
       _error = null;
     });
-    if (ModalRoute.of(context)?.isCurrent ?? false) {
-      Navigator.of(context).pop(id);
-    }
+    _close((id: id, revision: _confirmedRevision));
   }
 
   @override
@@ -598,6 +1010,11 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                                 padding: const EdgeInsets.only(top: 10),
                                 child: _reloadButton(),
                               )
+                            : _conflict && _hasFreshRead
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: _conflictReview(),
+                              )
                             : const SizedBox.shrink(),
                       ),
                       const SizedBox(height: AppSpacing.lg),
@@ -623,7 +1040,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
             Semantics(
               header: true,
               child: Text(
-                'Tambah Agenda Seleksi',
+                _isEdit ? 'Ubah Agenda Seleksi' : 'Tambah Agenda Seleksi',
                 style: _text(
                   18,
                   weight: FontWeight.w700,
@@ -642,7 +1059,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       IconButton(
         key: const ValueKey('agenda-close'),
         tooltip: 'Tutup',
-        onPressed: _saving ? null : () => Navigator.maybePop(context),
+        onPressed: _saving || _closing
+            ? null
+            : () => Navigator.maybePop(context),
         style: IconButton.styleFrom(
           backgroundColor: AppColors.background,
           minimumSize: const Size(44, 44),
@@ -718,29 +1137,35 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _labelled(
         'Lamaran terkait',
         required: true,
-        DropdownButtonFormField<String>(
-          key: const ValueKey('agenda-application'),
-          initialValue: _appId,
-          isExpanded: true,
-          style: _text(14),
-          icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.navy),
-          decoration: _decoration(
-            hint: 'Pilih lamaran',
-            prefix: Icons.work_outline,
-          ),
-          items: [
-            for (final app in _eligible)
-              DropdownMenuItem(
-                value: app.id,
-                child: Text(
-                  '${app.company} — ${app.position}',
-                  overflow: TextOverflow.ellipsis,
-                  style: _text(14),
+        // The generation re-creates the field when the draft is replaced
+        // (its value is only read on creation).
+        KeyedSubtree(
+          key: ValueKey(_draftGeneration),
+          child: DropdownButtonFormField<String>(
+            key: const ValueKey('agenda-application'),
+            initialValue: _appId,
+            isExpanded: true,
+            style: _text(14),
+            icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.navy),
+            decoration: _decoration(
+              hint: 'Pilih lamaran',
+              prefix: Icons.work_outline,
+            ),
+            items: [
+              for (final app in _eligible)
+                DropdownMenuItem(
+                  value: app.id,
+                  child: Text(
+                    '${app.company} — ${app.position}',
+                    overflow: TextOverflow.ellipsis,
+                    style: _text(14),
+                  ),
                 ),
-              ),
-          ],
-          onChanged: _eligible.isEmpty || _locked ? null : _setApp,
-          validator: (value) => value == null ? 'Pilih lamaran terkait' : null,
+            ],
+            onChanged: _eligible.isEmpty || _locked ? null : _setApp,
+            validator: (value) =>
+                value == null ? 'Pilih lamaran terkait' : null,
+          ),
         ),
       ),
       const SizedBox(height: 6),
@@ -962,9 +1387,95 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   bool get _showReload {
     final confirmed = _confirmedId;
     if (confirmed != null) {
-      return !_confirmedGone && store.agendaById(confirmed) == null;
+      return !_confirmedGone && !_confirmedVisible(confirmed);
     }
     return _mustReload;
+  }
+
+  /// JT002 review: the server version next to the kept draft, and two
+  /// explicit choices. Neither sends anything.
+  Widget _conflictReview() {
+    final server = store.agendaById(_editing!.id);
+    if (server == null) return const SizedBox.shrink();
+    final app = store.applicationById(server.applicationId);
+    final date = AppDates.wibDate(server.scheduledAt);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.button),
+    );
+    return Column(
+      key: const ValueKey('agenda-conflict'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const ValueKey('agenda-conflict-server'),
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Versi terbaru di server',
+                style: _text(12, weight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  server.type.label,
+                  if (app != null) app.company,
+                  '${ScheduleFormat.shortDayMonth(date)}, '
+                      '${ScheduleFormat.timeWib(server.scheduledAt)} WIB',
+                  server.locationOrLink,
+                ].join(' · '),
+                style: _text(12, color: AppColors.gray),
+              ),
+              if (server.notes.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Catatan: ${server.notes}',
+                  style: _text(12, color: AppColors.gray),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const ValueKey('agenda-conflict-use-server'),
+                onPressed: _useServerVersion,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  foregroundColor: AppColors.primaryDark,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: shape,
+                ),
+                child: _actionLabel('Muat versi server', AppColors.primaryDark),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: OutlinedButton(
+                key: const ValueKey('agenda-conflict-keep-draft'),
+                onPressed: _keepDraft,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  foregroundColor: AppColors.navy,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: shape,
+                ),
+                child: _actionLabel('Pakai draft saya', AppColors.navy),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _reloadButton() => OutlinedButton.icon(
@@ -1053,7 +1564,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
           flex: 2,
           child: OutlinedButton(
             key: const ValueKey('agenda-cancel'),
-            onPressed: _saving ? null : () => Navigator.maybePop(context),
+            onPressed: _saving || _closing
+                ? null
+                : () => Navigator.maybePop(context),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(44, 48),
               padding: padding,
@@ -1079,7 +1592,10 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                   _eligible.isEmpty ||
                       _saving ||
                       _reloading ||
+                      _closing ||
                       _confirmedId != null ||
+                      _conflict ||
+                      _agendaGone ||
                       _mustReload ||
                       store.isMutating
                   ? null
@@ -1110,6 +1626,8 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                   : _actionLabel(
                       _confirmedId != null
                           ? 'Tersimpan'
+                          : _isEdit
+                          ? 'Simpan Perubahan'
                           : _pending != null
                           ? 'Kirim ulang'
                           : 'Simpan Agenda',
