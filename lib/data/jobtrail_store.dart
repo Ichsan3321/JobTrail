@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/constants/app_dates.dart';
@@ -19,6 +21,14 @@ class CommittedMutation<T> {
   final T receipt;
   final bool snapshotCurrent;
 }
+
+/// A receipt that needed an additional snapshot, retained by its session store.
+typedef DocumentMutationRecovery = ({
+  String id,
+  int? expectedRevision,
+  DocumentReceipt? updateReceipt,
+  bool reconciled,
+});
 
 /// Shared source for explicit mock mode and authenticated snapshots.
 /// Inject a clock for live mutation timestamps; demo defaults to its fixed anchor.
@@ -87,19 +97,25 @@ class JobTrailStore extends ChangeNotifier {
   StorePhase _phase = StorePhase.ready;
   RepositoryFailure? _failure;
   bool _disposed = false;
-  bool _mutating = false;
+  bool _sessionSuspended = false;
+  int _snapshotGeneration = 0;
+  Completer<void>? _mutation;
   Future<void>? _refresh;
+  DocumentMutationRecovery? _documentRecovery;
 
   bool get isConnected => _repository != null;
   bool get allowsLocalWrites => !isConnected && !_disposed;
   StorePhase get phase => _phase;
   RepositoryFailure? get failure => _failure;
-  bool get isMutating => _mutating;
+  bool get isMutating => _mutation != null;
   bool get isRefreshing => _refresh != null;
   bool get hasSnapshot => _serverInstant != null;
   int? applicationRevision(String id) => _revisions[id];
   int? agendaRevision(String id) => _agendas[id]?.revision;
   int? documentRevision(String id) => _documents[id]?.revision;
+  DocumentMutationRecovery? get documentRecovery => _documentRecovery;
+  bool get hasUnreconciledDocumentMutation =>
+      _documentRecovery?.reconciled == false;
 
   void _requireLocal() {
     if (!allowsLocalWrites) {
@@ -113,26 +129,53 @@ class JobTrailStore extends ChangeNotifier {
     }
   }
 
+  /// The protected UI is removed while this same session is being retried.
+  /// Discard snapshot data and fence off any read already in flight.
+  void suspendSession() {
+    if (_disposed || !isConnected) return;
+    _sessionSuspended = true;
+    _snapshotGeneration++;
+    _refresh = null;
+    _clearSnapshot();
+    _failure = null;
+    _phase = StorePhase.loading;
+  }
+
+  Future<void> resumeSession() async {
+    if (_disposed || !_sessionSuspended) return;
+    _sessionSuspended = false;
+    final generation = _snapshotGeneration;
+    await _mutation?.future;
+    if (generation == _snapshotGeneration) await refresh();
+  }
+
   Future<void> refresh() {
     final repository = _repository;
-    if (_disposed || repository == null || _mutating) return Future.value();
+    if (_disposed || _sessionSuspended || repository == null || isMutating) {
+      return Future.value();
+    }
+    final generation = _snapshotGeneration;
     return _refresh ??= Future<void>.microtask(() async {
+      if (_disposed || generation != _snapshotGeneration) return;
       try {
-        if (_disposed) return;
         if (!hasSnapshot) _phase = StorePhase.loading;
         notifyListeners();
         await _reconcile(repository);
       } finally {
-        _refresh = null;
-        if (!_disposed) notifyListeners();
+        if (!_disposed && generation == _snapshotGeneration) {
+          _refresh = null;
+          notifyListeners();
+        }
       }
     });
   }
 
   Future<bool> _reconcile(JobTrailRepository repository) async {
+    if (_sessionSuspended) return false;
+    final generation = _snapshotGeneration;
     try {
       final snapshot = await repository.loadSnapshot();
-      if (_disposed) return false;
+      if (_disposed || generation != _snapshotGeneration) return false;
       _applications
         ..clear()
         ..addEntries(
@@ -157,9 +200,20 @@ class JobTrailStore extends ChangeNotifier {
           ? StorePhase.empty
           : StorePhase.ready;
       _failure = null;
+      final recovery = _documentRecovery;
+      if (recovery != null &&
+          !recovery.reconciled &&
+          _documentReceiptMatchesSnapshot(recovery)) {
+        _documentRecovery = (
+          id: recovery.id,
+          expectedRevision: recovery.expectedRevision,
+          updateReceipt: recovery.updateReceipt,
+          reconciled: true,
+        );
+      }
       return true;
     } catch (error) {
-      if (_disposed) return false;
+      if (_disposed || generation != _snapshotGeneration) return false;
       _phase = StorePhase.error;
       _failure = error is RepositoryFailure
           ? error
@@ -170,26 +224,34 @@ class JobTrailStore extends ChangeNotifier {
   }
 
   Future<CommittedMutation<T>> _mutate<T>(
-    Future<T> Function(JobTrailRepository repository) operation,
-  ) async {
+    Future<T> Function(JobTrailRepository repository) operation, {
+    void Function(T receipt, bool snapshotCurrent)? onCommitted,
+  }) async {
     _requireActive();
     final repository = _repository;
     if (repository == null ||
-        _mutating ||
+        _sessionSuspended ||
+        isMutating ||
         isRefreshing ||
         (_phase != StorePhase.ready && _phase != StorePhase.empty)) {
       throw const RepositoryFailure(RepositoryIssue.busy);
     }
-    _mutating = true;
+    final generation = _snapshotGeneration;
+    final mutation = _mutation = Completer<void>();
     notifyListeners();
     try {
       final receipt = await operation(repository);
       _requireActive();
-      final current = await _reconcile(repository);
+      // Session retry will provide the fresh read if this dispatch preceded an
+      // authentication suspension. Its receipt still belongs to this store.
+      final current =
+          generation == _snapshotGeneration && await _reconcile(repository);
       _requireActive();
+      onCommitted?.call(receipt, current);
       return CommittedMutation(receipt, snapshotCurrent: current);
     } on RepositoryFailure catch (failure) {
       _requireActive();
+      if (generation != _snapshotGeneration) rethrow;
       if (failure.issue == RepositoryIssue.authentication) {
         _clearSnapshot();
         _failure = failure;
@@ -203,7 +265,8 @@ class JobTrailStore extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      _mutating = false;
+      _mutation = null;
+      mutation.complete();
       if (!_disposed) notifyListeners();
     }
   }
@@ -246,18 +309,88 @@ class JobTrailStore extends ChangeNotifier {
     AppDocument item,
     SaveMode mode, {
     int? expectedRevision,
-  }) => _mutate(
-    (repo) => repo.saveDocument(item, mode, expectedRevision: expectedRevision),
-  );
+  }) async {
+    _requireDocumentMutationAvailable();
+    return _mutate(
+      (repo) =>
+          repo.saveDocument(item, mode, expectedRevision: expectedRevision),
+      onCommitted: (receipt, current) {
+        if (mode == SaveMode.update) {
+          _rememberDocumentReceipt((
+            id: receipt.id,
+            expectedRevision: expectedRevision,
+            updateReceipt: receipt,
+            reconciled: false,
+          ), current);
+        } else {
+          _documentRecovery = null;
+        }
+      },
+    );
+  }
 
   Future<CommittedMutation<String>> deleteDocumentRemote(
     String id,
     int expectedRevision,
-  ) => _mutate((repo) => repo.deleteDocument(id, expectedRevision));
+  ) async {
+    _requireDocumentMutationAvailable();
+    return _mutate(
+      (repo) => repo.deleteDocument(id, expectedRevision),
+      onCommitted: (receipt, current) => _rememberDocumentReceipt((
+        id: receipt,
+        expectedRevision: expectedRevision,
+        updateReceipt: null,
+        reconciled: false,
+      ), current),
+    );
+  }
+
+  void _requireDocumentMutationAvailable() {
+    if (hasUnreconciledDocumentMutation) {
+      throw const RepositoryFailure(RepositoryIssue.busy);
+    }
+  }
+
+  void _rememberDocumentReceipt(
+    DocumentMutationRecovery recovery,
+    bool snapshotCurrent,
+  ) {
+    _documentRecovery =
+        snapshotCurrent && _documentReceiptMatchesSnapshot(recovery)
+        ? null
+        : recovery;
+  }
+
+  bool _documentReceiptMatchesSnapshot(DocumentMutationRecovery recovery) {
+    final document = documentById(recovery.id);
+    final receipt = recovery.updateReceipt;
+    if (receipt == null) return document == null;
+    final revision = receipt.revision;
+    return document != null &&
+        (revision == null || (document.revision ?? 0) >= revision);
+  }
+
+  void dismissDocumentRecovery(DocumentMutationRecovery recovery) {
+    final missingUpdatedDocument =
+        recovery.updateReceipt != null &&
+        hasSnapshot &&
+        (_phase == StorePhase.ready || _phase == StorePhase.empty) &&
+        !isRefreshing &&
+        !isMutating &&
+        documentById(recovery.id) == null;
+    if (_disposed ||
+        _documentRecovery != recovery ||
+        (!recovery.reconciled && !missingUpdatedDocument)) {
+      return;
+    }
+    _documentRecovery = null;
+    notifyListeners();
+  }
 
   @override
   void dispose() {
     _disposed = true;
+    _documentRecovery = null;
     _repository?.dispose();
     if (isConnected) _clearSnapshot();
     super.dispose();
