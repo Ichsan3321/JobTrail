@@ -220,15 +220,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             _SectionTitle(title: 'Distribusi Tahapan'),
             const SizedBox(height: AppSpacing.sm),
             _DistributionCard(distribution: dist, total: total, apps: apps),
+          ],
+          if (total > 0 || store.applications.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-
-            // ── Achievement metrics ──
             _SectionTitle(title: 'Metrik Pencapaian'),
             const SizedBox(height: AppSpacing.sm),
             _AchievementMetrics(store: store, start: start),
             const SizedBox(height: AppSpacing.lg),
-
-            // ── Trend section ──
           ],
           if (total > 0 || start != null) ...[
             const SizedBox(height: AppSpacing.lg),

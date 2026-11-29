@@ -232,11 +232,8 @@ void main() {
       ];
 
       final repo = FakeJobTrailRepository(
-        () => _snapshotAt(
-          DateTime.utc(2026, 11, 18, 5),
-          apps,
-          history: history,
-        ),
+        () =>
+            _snapshotAt(DateTime.utc(2026, 11, 18, 5), apps, history: history),
       );
       await mount(tester, TestSession(), (_) => repo);
       await tester.pumpAndSettle();
@@ -557,6 +554,50 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-home')));
     await tester.pumpAndSettle();
     expect(find.text('Streak · 0 minggu'), findsOneWidget);
+  });
+
+  testWidgets('empty period retains recorded activity from the full account', (
+    tester,
+  ) async {
+    final apps = [
+      _app(
+        'older',
+        company: 'Older application',
+        appliedAt: AppDates.date(2026, 10, 25),
+        status: RecruitmentStatus.applied,
+      ),
+    ];
+    var current = _snapshotAt(DateTime.utc(2026, 11, 25, 16, 59, 59), apps);
+    final repo = FakeJobTrailRepository(() => current);
+    await mount(tester, TestSession(), (_) => repo);
+    await tester.pumpAndSettle();
+    expect(find.text('Streak · 0 minggu'), findsOneWidget);
+
+    await _openStatistics(tester);
+    await _selectPeriod(tester, '1 Bulan Terakhir');
+    expect(_summaryValue(tester, 'total'), '1');
+
+    current = _snapshotAt(DateTime.utc(2026, 11, 25, 17), apps);
+    await _triggerAccountRefresh(tester);
+
+    expect(
+      find.textContaining('Belum ada lamaran pada periode ini'),
+      findsOneWidget,
+    );
+    final statsScroll = find
+        .descendant(
+          of: find.byType(StatisticsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Streak Mingguan'),
+      150,
+      scrollable: statsScroll,
+    );
+    expect(find.text('0 minggu berturut-turut'), findsOneWidget);
+    expect(find.textContaining('seluruh riwayat akun'), findsOneWidget);
+    expect(find.text('Interview Conversion (tercatat)'), findsNothing);
   });
 
   testWidgets(
