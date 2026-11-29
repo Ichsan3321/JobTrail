@@ -158,7 +158,7 @@ class _BoardScreenState extends State<BoardScreen> {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, AppSpacing.xl),
         children: [
           _Header(
-            onAdd: widget.store.allowsLocalWrites
+            onAdd: widget.store.canAddApplication
                 ? widget.navigation.openAdd
                 : null,
           ),
@@ -323,8 +323,6 @@ class _Header extends StatelessWidget {
         ),
       ),
       const SizedBox(width: AppSpacing.sm),
-      // Persistent Add stays gated until S04 is integrated; when disabled the
-      // button must look and announce itself as unavailable.
       Tooltip(
         message: onAdd == null
             ? 'Tambah lamaran belum tersedia'

@@ -360,8 +360,12 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await _openPreview(tester);
+      final h = await _openPreview(tester);
       await tester.tap(find.byTooltip('Tutup'));
+      await tester.pumpAndSettle();
+      h.repo.read = () =>
+          throw const RepositoryFailure(RepositoryIssue.network);
+      await h.store.refresh();
       await tester.pumpAndSettle();
 
       // Tooltip may merge its message into the label, so match by pattern.

@@ -20,11 +20,15 @@ class ApplicationFormScreen extends StatefulWidget {
     required this.store,
     required this.navigation,
     this.applicationId,
+    this.ownsNavigation,
+    this.onConnectedSaved,
   });
 
   final JobTrailStore store;
   final AppNavigation navigation;
   final String? applicationId;
+  final bool Function()? ownsNavigation;
+  final ValueChanged<String>? onConnectedSaved;
 
   @override
   State<ApplicationFormScreen> createState() => _ApplicationFormScreenState();
@@ -113,9 +117,14 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   bool _confirmedRecordMissing = false;
   bool _matchingServerStateUnconfirmed = false;
   bool get _safeExitAvailable =>
-      _confirmedRecordMissing || _matchingServerStateUnconfirmed;
+      _confirmedRecordMissing ||
+      _matchingServerStateUnconfirmed ||
+      !_ownsNavigation;
 
   bool get _isEditing => widget.applicationId != null;
+  bool get _ownsNavigation => widget.ownsNavigation?.call() ?? true;
+  bool get _canUseRoute => _routeCurrent && _ownsNavigation;
+
   bool get _routeCurrent {
     if (!mounted) return false;
     final route = ModalRoute.of(context);
@@ -128,9 +137,25 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   bool get _formLocked =>
       _saving ||
+      !_ownsNavigation ||
       _submissionCommitted ||
       (widget.store.isConnected && _createIntent != null) ||
       _editNeedsReview;
+
+  bool get _canSubmit {
+    final store = widget.store;
+    if (_isEditing) {
+      return store.canEditApplication(widget.applicationId!) &&
+          (!store.isConnected || _editExpectedRevision != null);
+    }
+    // A retry of an ambiguous create can first repair a failed snapshot. It
+    // still needs a usable snapshot and the same route before dispatch.
+    return store.canAddApplication ||
+        (_createOutcomeUnknown &&
+            store.phase == StorePhase.error &&
+            !store.isMutating &&
+            !store.isRefreshing);
+  }
 
   @override
   void initState() {
@@ -186,6 +211,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     if (!_dirty && !_safeExitAvailable) return true;
     final missing = _confirmedRecordMissing;
     final matchOnly = _matchingServerStateUnconfirmed;
+    final committedWithoutHandoff = _submissionCommitted && !_ownsNavigation;
     return await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
@@ -194,6 +220,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                   ? 'Lamaran tidak ada di snapshot terbaru'
                   : matchOnly
                   ? 'Edit belum terkonfirmasi'
+                  : committedWithoutHandoff
+                  ? 'Kembali dari formulir?'
                   : 'Batalkan perubahan?',
             ),
             content: Text(
@@ -204,6 +232,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                   : matchOnly
                   ? 'Data server sama dengan draft, tetapi form tidak menerima '
                         'confirmed receipt. Kembali tanpa menganggap edit berhasil?'
+                  : committedWithoutHandoff
+                  ? 'Server telah menerima perubahan. Anda dapat kembali '
+                        'tanpa mengirim ulang.'
                   : _createOutcomeUnknown || _editOutcomeUnknown
                   ? 'Hasil kirim ke server belum pasti. Keluar tidak '
                         'membatalkan permintaan yang mungkin sudah diterima. '
@@ -305,15 +336,12 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   // W13-019/020: remote writes must use receipts and snapshot reconciliation.
   Future<void> _save() async {
-    if (_saving || _submissionCommitted || _allowPop || _editNeedsReview) {
-      return;
-    }
-    if (_isEditing &&
-        widget.store.isConnected &&
-        _editExpectedRevision == null) {
-      _showError(
-        'Revisi lamaran belum tersedia. Muat ulang data sebelum edit.',
-      );
+    if (!_canUseRoute ||
+        !_canSubmit ||
+        _saving ||
+        _submissionCommitted ||
+        _allowPop ||
+        _editNeedsReview) {
       return;
     }
 
@@ -391,7 +419,13 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
           FocusManager.instance.primaryFocus?.unfocus();
           if (widget.store.phase == StorePhase.error) {
             await widget.store.refresh();
-            if (!_routeCurrent) return;
+            if (!_canUseRoute || !widget.store.canWriteRemote) {
+              _showError(
+                widget.store.failure?.issue.message ??
+                    'Data server belum tersedia. Coba lagi.',
+              );
+              return;
+            }
           }
           final result = await widget.store.createApplicationRemote(intent);
           // Preserve confirmed receipts while a temporary route covers S04.
@@ -438,7 +472,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       }
 
       if (!mounted) return;
-      if (!_routeCurrent) {
+      if (!_canUseRoute) {
         // Keep completion available without issuing the mutation again.
         setState(() => _pendingNavigationId = id);
         return;
@@ -510,27 +544,22 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   bool _editReceiptVisible(String id) {
     final revision = widget.store.applicationRevision(id);
-    return widget.store.applicationById(id) != null &&
+    return _committedEditId == id &&
+        widget.store.applicationById(id) != null &&
         revision != null &&
         _committedEditRevision != null &&
         revision >= _committedEditRevision!;
   }
 
-  bool get _hasCurrentSnapshot {
-    final store = widget.store;
-    return store.hasSnapshot &&
-        !store.isRefreshing &&
-        !store.isMutating &&
-        (store.phase == StorePhase.ready || store.phase == StorePhase.empty);
-  }
+  bool get _hasCurrentSnapshot => widget.store.canWriteRemote;
 
   Future<void> _reloadCommittedWrite() async {
     final id = _committedCreateId ?? _committedEditId;
-    if (id == null || _saving || _allowPop) return;
+    if (id == null || _saving || _allowPop || !_canUseRoute) return;
     setState(() => _saving = true);
     try {
       await widget.store.refresh();
-      if (!_routeCurrent) return;
+      if (!_canUseRoute) return;
       if (_hasCurrentSnapshot && widget.store.applicationById(id) == null) {
         setState(() => _confirmedRecordMissing = true);
         _showError(
@@ -562,17 +591,15 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   // On ambiguous edit / revision conflict, reconcile before ever retrying.
   Future<void> _reviewEditServer() async {
-    if (!_isEditing || !_editNeedsReview || _saving) return;
+    if (!_isEditing || !_editNeedsReview || _saving || !_canUseRoute) return;
     final id = widget.applicationId!;
     setState(() => _saving = true);
     try {
       await widget.store.refresh();
-      if (!_routeCurrent) return;
+      if (!_canUseRoute) return;
       final server = widget.store.applicationById(id);
       final revision = widget.store.applicationRevision(id);
-      if (widget.store.phase == StorePhase.error ||
-          server == null ||
-          revision == null) {
+      if (!_hasCurrentSnapshot || server == null || revision == null) {
         _showError(
           widget.store.failure?.issue.message ??
               'Versi server tidak tersedia. Draft tetap disimpan di form.',
@@ -633,7 +660,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
           ],
         ),
       );
-      if (!_routeCurrent) return;
+      if (!_canUseRoute) return;
       if (decision == 'server') {
         _company.text = server.company;
         _position.text = server.position;
@@ -691,7 +718,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   }
 
   void _completeNavigation(String id) {
-    if (!_routeCurrent) return;
+    if (!_canUseRoute) return;
     setState(() {
       _submissionCommitted = true;
       _pendingNavigationId = id;
@@ -699,7 +726,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       _allowPop = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_routeCurrent) {
+      if (_canUseRoute) {
         _finishNavigation(id);
       } else if (mounted) {
         // No foreign pop, no armed PopScope, no permanently busy footer.
@@ -712,14 +739,16 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   }
 
   void _finishNavigation(String id) {
-    if (!_routeCurrent || !_submissionCommitted) return;
+    if (!_canUseRoute || !_submissionCommitted) return;
     final store = widget.store;
     final current = _hasCurrentSnapshot;
     final missing = current && store.applicationById(id) == null;
     if (store.isConnected &&
         (!current ||
             missing ||
-            (_committedEditId != null && !_editReceiptVisible(id)))) {
+            (_isEditing
+                ? !_editReceiptVisible(id)
+                : _committedCreateId != id))) {
       setState(() {
         _allowPop = false;
         _saving = false;
@@ -735,9 +764,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       return;
     }
     try {
-      widget.navigation.finishForm(id);
+      (widget.onConnectedSaved ?? widget.navigation.finishForm)(id);
     } catch (_) {
-      if (!_routeCurrent) return;
+      if (!_canUseRoute) return;
       setState(() {
         _allowPop = false;
         _saving = false;
@@ -758,6 +787,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   }
 
   void _showError(String message) {
+    if (!_canUseRoute) return;
     final colors = _colors;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1260,7 +1290,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                         : _createOutcomeUnknown
                         ? 'Coba lagi'
                         : (_isEditing ? 'Simpan Perubahan' : 'Simpan Lamaran'),
-                    onPressed: _saving || _allowPop
+                    onPressed: _saving || _allowPop || !_canUseRoute
                         ? null
                         : _pendingNavigationId != null
                         ? () => _completeNavigation(_pendingNavigationId!)
@@ -1269,7 +1299,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                         ? _reloadCommittedWrite
                         : _editNeedsReview
                         ? _reviewEditServer
-                        : _save,
+                        : _canSubmit
+                        ? _save
+                        : null,
                   ),
                 ),
               ),
@@ -1403,7 +1435,10 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             ),
           ),
         ),
-        bottomNavigationBar: _footer(),
+        bottomNavigationBar: ListenableBuilder(
+          listenable: widget.store,
+          builder: (context, _) => _footer(),
+        ),
       ),
     );
   }

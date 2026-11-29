@@ -1003,17 +1003,17 @@ class _HomeScreenState extends State<HomeScreen> {
               alignment: AlignmentDirectional.centerEnd,
               child: FloatingActionButton(
                 key: const ValueKey('home-add'),
-                onPressed: store.allowsLocalWrites
+                onPressed: store.canAddApplication
                     ? widget.navigation.openAdd
                     : null,
-                tooltip: store.allowsLocalWrites
+                tooltip: store.canAddApplication
                     ? 'Tambah Lamaran'
-                    : 'Tambah lamaran belum tersedia untuk akun ini',
+                    : 'Tambah lamaran belum tersedia',
                 shape: const CircleBorder(),
-                backgroundColor: store.allowsLocalWrites
+                backgroundColor: store.canAddApplication
                     ? AppColors.primary
                     : Theme.of(context).colorScheme.surfaceContainerHighest,
-                foregroundColor: store.allowsLocalWrites
+                foregroundColor: store.canAddApplication
                     ? Colors.white
                     : Theme.of(context).disabledColor,
                 elevation: 0,
