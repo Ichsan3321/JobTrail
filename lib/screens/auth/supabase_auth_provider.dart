@@ -24,7 +24,7 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
       onError: (Object error, StackTrace _) {
         if (!_busy) {
           _eventVersion++;
-          _emit(AuthSession.error(_issue(error)));
+          _emit(_sessionError(error));
         }
       },
     );
@@ -103,7 +103,12 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
           if (!abort.isCompleted &&
               activeSession()?.accessToken == session.accessToken &&
               const {'PGRST301', 'PGRST303', '401'}.contains(error.code)) {
-            _emit(const AuthSession.error(AuthIssue.expired));
+            _emit(
+              AuthSession.error(
+                AuthIssue.expired,
+                retryIdentity: _identity(session),
+              ),
+            );
           }
           rethrow;
         }
@@ -223,6 +228,23 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
     }
   }
 
+  static AuthSessionIdentity? _identity(sdk.Session? session) {
+    final id = _sessionId(session);
+    final userId = session?.user.id;
+    if (id == null || userId == null || userId.isEmpty) return null;
+    return (userId: userId, sessionId: id);
+  }
+
+  AuthSession _sessionError(Object error) {
+    final issue = _issue(error);
+    return AuthSession.error(
+      issue,
+      retryIdentity: issue == AuthIssue.network
+          ? _identity(_auth.currentSession)
+          : null,
+    );
+  }
+
   Future<AuthSession> _readCurrent() async {
     final marker = await _recovery.accessToken();
     final session = _auth.currentSession;
@@ -232,7 +254,8 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
           : const AuthSession.error(AuthIssue.invalidLink);
     }
     final expiresAt = session.expiresAt;
-    if (expiresAt == null || session.user.id.isEmpty) {
+    final identity = _identity(session);
+    if (expiresAt == null || identity == null) {
       return const AuthSession.error(AuthIssue.expired);
     }
     final expiry = DateTime.fromMillisecondsSinceEpoch(
@@ -240,10 +263,13 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
       isUtc: true,
     );
     if (!expiry.isAfter(DateTime.now())) {
-      return const AuthSession.error(AuthIssue.expired);
+      return AuthSession.error(
+        AuthIssue.expired,
+        retryIdentity: marker == null ? identity : null,
+      );
     }
     if (marker != null) {
-      if (marker != _sessionId(session)) {
+      if (marker != identity.sessionId) {
         return const AuthSession.error(AuthIssue.invalidLink);
       }
       return AuthSession.recovery(session.user.id, expiry);
@@ -263,6 +289,7 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
       expiry,
       displayName: displayName,
       email: user.email,
+      sessionId: identity.sessionId,
     );
   }
 
@@ -280,7 +307,7 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
         _emit(state);
       }
     } catch (error) {
-      if (generation == _eventVersion) _emit(AuthSession.error(_issue(error)));
+      if (generation == _eventVersion) _emit(_sessionError(error));
     }
   }
 
@@ -385,7 +412,7 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
       try {
         await _auth.refreshSession();
       } catch (error) {
-        return AuthSession.error(_issue(error));
+        return _sessionError(error);
       }
     }
     return _readCurrent();
