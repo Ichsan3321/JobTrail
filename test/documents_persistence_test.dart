@@ -109,7 +109,9 @@ class _RecoverySession extends UnavailableAuthProvider
   AuthSession _session = AuthSession.authenticated(
     'documents-a',
     DateTime.now().add(const Duration(hours: 1)),
+    sessionId: 'documents-session-a',
   );
+  int signOuts = 0;
 
   @override
   Stream<AuthSession> get sessionChanges => _events.stream;
@@ -117,16 +119,24 @@ class _RecoverySession extends UnavailableAuthProvider
   @override
   Future<AuthSession> readSession() async => _session;
 
-  void switchAccount() {
+  void failAuthentication() {
+    _events.add(
+      AuthSession.error(AuthIssue.expired, retryIdentity: _session.identity),
+    );
+  }
+
+  void switchAccount({bool sameUser = false}) {
     _session = AuthSession.authenticated(
-      'documents-b',
+      sameUser ? 'documents-a' : 'documents-b',
       DateTime.now().add(const Duration(hours: 1)),
+      sessionId: 'documents-session-b',
     );
     _events.add(_session);
   }
 
   @override
   Future<void> signOut() async {
+    signOuts++;
     _session = const AuthSession.signedOut();
     _events.add(_session);
   }
@@ -153,8 +163,11 @@ Future<_RecoverySession> _mountRecoveryAccount(
       authProvider: provider,
       disposeSessionProvider: true,
       repositoryFactory: (userId) {
-        if (userId == 'documents-a') return repo;
-        expect(userId, 'documents-b');
+        if (provider._session.sessionId == 'documents-session-a') {
+          expect(userId, 'documents-a');
+          return repo;
+        }
+        expect(userId, provider._session.userId);
         return replacement!;
       },
     ),
@@ -192,6 +205,311 @@ Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'confirmed update survives provider error and same-session retry',
+    (tester) async {
+      final repo = _DocumentRepository();
+      final original = _authRecoveryDocument();
+      late final AppDocument committed;
+      repo.read = () => _snapshot([original]);
+      final provider = await _mountRecoveryAccount(tester, repo);
+      final store = tester
+          .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+          .store;
+      repo.write = (item, mode, revision) {
+        expect((mode, revision), (SaveMode.update, 4));
+        committed = _serverDocument(item, revision: 5);
+        repo.read = () {
+          provider.failAuthentication();
+          throw const RepositoryFailure(RepositoryIssue.authentication);
+        };
+        return _receipt(item, revision: 5);
+      };
+      await _openRecoveryEdit(tester);
+      await _save(tester);
+      expect(repo.reads, 2);
+      expect(repo.calls, hasLength(1));
+      expect(repo.disposed, isFalse);
+      expect(store.hasSnapshot, isFalse);
+      expect(
+        store.documentRecovery?.updateReceipt,
+        _receipt(committed, revision: 5),
+      );
+      expect(store.documentRecovery?.expectedRevision, 4);
+      expect(store.hasUnreconciledDocumentMutation, isTrue);
+      expect(find.text('Edit Metadata', skipOffstage: false), findsNothing);
+      expect(find.text('Pemeriksaan sesi gagal.'), findsOneWidget);
+      expect(find.text('Keluar'), findsOneWidget);
+
+      // A snapshot with the same ID and an older revision is still incomplete.
+      repo.read = () => _snapshot([original]);
+      await _tapAndSettle(tester, find.text('Coba lagi'));
+      expect(repo.reads, 3);
+      expect(repo.disposed, isFalse);
+      expect(
+        tester.widget<DocumentsScreen>(find.byType(DocumentsScreen)).store,
+        same(store),
+      );
+      expect(
+        find.textContaining('Metadata sudah disimpan di server'),
+        findsOneWidget,
+      );
+      expect(store.hasUnreconciledDocumentMutation, isTrue);
+      final reload = find.byKey(const ValueKey('documents-update-refresh'));
+      repo.read = () => throw const RepositoryFailure(RepositoryIssue.network);
+      await _tapAndSettle(tester, reload);
+      expect(repo.reads, 4);
+      expect(repo.calls, hasLength(1));
+      expect(store.hasUnreconciledDocumentMutation, isTrue);
+      expect(store.documentRevision(original.id), 4);
+
+      repo.read = () => _snapshot([committed]);
+      await _tapAndSettle(tester, reload);
+      expect(repo.reads, 5);
+      expect(repo.calls, hasLength(1));
+      expect(store.documentRecovery?.reconciled, isTrue);
+      expect(store.documentRevision(original.id), 5);
+      expect(find.text(committed.title), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      await _tapAndSettle(tester, find.text('Tutup'));
+      expect(store.documentRecovery, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('same-session retry waits for a pending update then reads once', (
+    tester,
+  ) async {
+    final repo = _DocumentRepository();
+    final original = _authRecoveryDocument();
+    final pending = Completer<DocumentReceipt>();
+    repo.read = () => _snapshot([original]);
+    repo.write = (_, _, _) => pending.future;
+    final provider = await _mountRecoveryAccount(tester, repo);
+    final store = tester
+        .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+        .store;
+    await _openRecoveryEdit(tester);
+    final save = find.byKey(_saveKey);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(repo.calls, hasLength(1));
+    expect(repo.reads, 1);
+    expect(store.isMutating, isTrue);
+
+    provider.failAuthentication();
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Metadata'), findsNothing);
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pump();
+    expect(find.text('Memuat data JobTrail'), findsOneWidget);
+    expect(find.text('Keluar'), findsOneWidget);
+    expect(repo.reads, 1);
+
+    final committed = _serverDocument(repo.calls.single.$1, revision: 5);
+    repo.read = () => _snapshot([committed]);
+    pending.complete(_receipt(committed, revision: 5));
+    await tester.pumpAndSettle();
+    expect(repo.reads, 2);
+    expect(repo.calls, hasLength(1));
+    expect(repo.disposed, isFalse);
+    expect(store.documentRecovery?.reconciled, isTrue);
+    expect(store.documentRevision(original.id), 5);
+    expect(
+      find.textContaining('Metadata sudah disimpan di server'),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'confirmed delete survives auth failure and incomplete snapshots',
+    (tester) async {
+      final repo = _DocumentRepository();
+      final original = _authRecoveryDocument();
+      final deletes = <(String, int)>[];
+      repo.read = () => _snapshot([original]);
+      repo.documentDelete = (id, revision) {
+        deletes.add((id, revision));
+        repo.read = () =>
+            throw const RepositoryFailure(RepositoryIssue.authentication);
+        return id;
+      };
+      await _mountRecoveryAccount(tester, repo);
+      final store = tester
+          .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+          .store;
+      final menu = find.byKey(ValueKey('document-menu-${original.id}'));
+      await _tapAndSettle(tester, menu);
+      await _tapAndSettle(tester, find.text('Hapus dokumen'));
+      await _tapAndSettle(tester, find.widgetWithText(FilledButton, 'Hapus'));
+      expect(deletes, [(original.id, 4)]);
+      expect(repo.reads, 2);
+      expect(repo.disposed, isFalse);
+      expect(find.text('Data JobTrail belum dapat dimuat'), findsOneWidget);
+      expect(find.text('Keluar'), findsOneWidget);
+      expect(store.documentRecovery, (
+        id: original.id,
+        expectedRevision: 4,
+        updateReceipt: null,
+        reconciled: false,
+      ));
+
+      repo.read = () => _snapshot([original]);
+      await _tapAndSettle(tester, find.text('Coba lagi'));
+      expect(repo.reads, 3);
+      expect(find.textContaining('Penghapusan dikonfirmasi'), findsOneWidget);
+      expect(find.text('Metadata dokumen dihapus.'), findsNothing);
+      final reload = find.byKey(const ValueKey('documents-delete-refresh'));
+      await _tapAndSettle(tester, reload);
+      expect(repo.reads, 4);
+      expect(store.hasUnreconciledDocumentMutation, isTrue);
+      await _tapAndSettle(tester, menu);
+      expect(find.text('Hapus dokumen'), findsNothing);
+      expect(find.text('Edit metadata'), findsNothing);
+      expect(find.text('Lihat metadata'), findsOneWidget);
+      await _tapAndSettle(tester, find.text('Lihat metadata'));
+      Navigator.of(tester.element(find.text('Pratinjau Metadata'))).pop();
+      await tester.pumpAndSettle();
+      await expectLater(
+        store.deleteDocumentRemote(original.id, 4),
+        throwsA(
+          isA<RepositoryFailure>().having(
+            (failure) => failure.issue,
+            'issue',
+            RepositoryIssue.busy,
+          ),
+        ),
+      );
+      expect(deletes, [(original.id, 4)]);
+
+      repo.read = () => throw const RepositoryFailure(RepositoryIssue.network);
+      await _tapAndSettle(tester, reload);
+      expect(repo.reads, 5);
+      expect(find.text('Metadata dokumen dihapus.'), findsNothing);
+      expect(store.hasUnreconciledDocumentMutation, isTrue);
+      repo.read = () => _snapshot([]);
+      await _tapAndSettle(tester, reload);
+      expect(repo.reads, 6);
+      expect(deletes, [(original.id, 4)]);
+      expect(store.documentById(original.id), isNull);
+      expect(find.text('Metadata dokumen dihapus.'), findsOneWidget);
+      expect(store.documentRecovery?.reconciled, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('documents-add')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final signOut in [false, true]) {
+    testWidgets(
+      'pending receipt is discarded when the session ends (signOut=$signOut)',
+      (tester) async {
+        final repo = _DocumentRepository();
+        final replacement = FakeJobTrailRepository(() => _snapshot([]));
+        repo.read = () => _snapshot([_authRecoveryDocument()]);
+        final provider = await _mountRecoveryAccount(
+          tester,
+          repo,
+          replacement: replacement,
+        );
+        final store = tester
+            .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+            .store;
+        repo.write = (item, _, _) {
+          repo.read = () {
+            provider.failAuthentication();
+            throw const RepositoryFailure(RepositoryIssue.authentication);
+          };
+          return _receipt(item, revision: 5);
+        };
+        await _openRecoveryEdit(tester);
+        await _save(tester);
+        expect(repo.calls, hasLength(1));
+        expect(store.hasUnreconciledDocumentMutation, isTrue);
+        if (signOut) {
+          await _tapAndSettle(tester, find.text('Keluar'));
+          expect(provider.signOuts, 1);
+          expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+          expect(replacement.reads, 0);
+        } else {
+          provider.switchAccount(sameUser: true);
+          await tester.pumpAndSettle();
+          expect(replacement.reads, 1);
+          await _tapAndSettle(
+            tester,
+            find.byKey(const ValueKey('nav-documents')),
+          );
+          final active = tester
+              .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+              .store;
+          expect(active, isNot(same(store)));
+          expect(active.documentRecovery, isNull);
+        }
+        expect(repo.disposed, isTrue);
+        expect(store.documentRecovery, isNull);
+        expect(store.hasSnapshot, isFalse);
+        expect(find.textContaining('Metadata sudah disimpan'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(repo.calls, hasLength(1));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'same-user replacement closes the sheet and drops a late receipt',
+    (tester) async {
+      final repo = _DocumentRepository();
+      final replacement = FakeJobTrailRepository(() => _snapshot([]));
+      final pending = Completer<DocumentReceipt>();
+      repo.read = () => _snapshot([_authRecoveryDocument()]);
+      repo.write = (_, _, _) => pending.future;
+      final provider = await _mountRecoveryAccount(
+        tester,
+        repo,
+        replacement: replacement,
+      );
+      final store = tester
+          .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+          .store;
+      await _openRecoveryEdit(tester);
+      await tester.ensureVisible(find.byKey(_saveKey));
+      await tester.tap(find.byKey(_saveKey));
+      await tester.pump();
+      expect(repo.calls, hasLength(1));
+      expect(store.isMutating, isTrue);
+      expect(find.text('Edit Metadata'), findsOneWidget);
+      provider.switchAccount(sameUser: true);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Metadata', skipOffstage: false), findsNothing);
+      expect(repo.disposed, isTrue);
+      expect(replacement.reads, 1);
+      expect(find.byKey(const ValueKey('nav-home')), findsOneWidget);
+      pending.complete(_receipt(repo.calls.single.$1, revision: 5));
+      await tester.pumpAndSettle();
+      expect(repo.reads, 1);
+      expect(repo.calls, hasLength(1));
+      expect(store.documentRecovery, isNull);
+      expect(replacement.reads, 1);
+      await _tapAndSettle(tester, find.byKey(const ValueKey('nav-documents')));
+      final active = tester
+          .widget<DocumentsScreen>(find.byType(DocumentsScreen))
+          .store;
+      expect(active, isNot(same(store)));
+      expect(active.documents, isEmpty);
+      expect(active.documentRecovery, isNull);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('update auth error allows discard and account retry', (
     tester,
   ) async {
