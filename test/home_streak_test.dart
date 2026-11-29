@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/data/jobtrail_repository.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
+import 'package:jobtrail/widgets/app_shell.dart';
 
 import 'home_persistence_test.dart' show application, snapshotAt;
 import 'jobtrail_persistence_test.dart' show TestSession, mount;
@@ -136,10 +138,21 @@ void main() {
       tester.view.physicalSize = const Size(320, 852);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final store = tester.widget<AppShell>(find.byType(AppShell)).store;
+      repo.read = () => throw const RepositoryFailure(RepositoryIssue.network);
+      await store.refresh();
       await tester.pumpAndSettle();
       expect(
         tester.widget<FloatingActionButton>(find.byKey(fabKey)).onPressed,
         isNull,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(goalKey),
+        100,
+        scrollable: find.descendant(
+          of: find.byKey(contentKey),
+          matching: find.byType(Scrollable),
+        ),
       );
       await openStreakCard(tester);
       expect(find.text('23/11 · Aktif'), findsOneWidget);

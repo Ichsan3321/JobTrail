@@ -226,7 +226,7 @@ void main() {
     expect(find.byType(ApplicationDetailScreen), findsOneWidget);
   });
 
-  testWidgets('connected Add and Edit stay gated across snapshot phases', (
+  testWidgets('connected routes reject loading, stale and disposed scopes', (
     tester,
   ) async {
     final session = TestSession();
@@ -257,13 +257,15 @@ void main() {
     }
 
     expect(store.phase, StorePhase.ready);
-    await expectEntriesClosed();
+    expect(store.canAddApplication, isTrue);
+    expect(store.canEditApplication(appId), isTrue);
 
     repo.read = emptySnapshot;
     await store.refresh();
     expect(store.phase, StorePhase.empty);
     expect(store.hasSnapshot, isTrue);
-    await expectEntriesClosed();
+    expect(store.canAddApplication, isTrue);
+    expect(store.canEditApplication(appId), isFalse);
 
     repo.read = () => throw const RepositoryFailure(RepositoryIssue.network);
     await store.refresh();

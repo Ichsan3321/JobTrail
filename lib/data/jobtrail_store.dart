@@ -110,6 +110,22 @@ class JobTrailStore extends ChangeNotifier {
   bool get isMutating => _mutation != null;
   bool get isRefreshing => _refresh != null;
   bool get hasSnapshot => _serverInstant != null;
+  bool get canWriteRemote =>
+      isConnected &&
+      !_disposed &&
+      !_sessionSuspended &&
+      hasSnapshot &&
+      !isMutating &&
+      !isRefreshing &&
+      (_phase == StorePhase.ready || _phase == StorePhase.empty);
+
+  bool get canAddApplication => allowsLocalWrites || canWriteRemote;
+
+  bool canEditApplication(String id) =>
+      applicationById(id) != null &&
+      (allowsLocalWrites ||
+          (canWriteRemote && (applicationRevision(id) ?? 0) > 0));
+
   int? applicationRevision(String id) => _revisions[id];
   int? agendaRevision(String id) => _agendas[id]?.revision;
   int? documentRevision(String id) => _documents[id]?.revision;
@@ -229,11 +245,7 @@ class JobTrailStore extends ChangeNotifier {
   }) async {
     _requireActive();
     final repository = _repository;
-    if (repository == null ||
-        _sessionSuspended ||
-        isMutating ||
-        isRefreshing ||
-        (_phase != StorePhase.ready && _phase != StorePhase.empty)) {
+    if (repository == null || !canWriteRemote) {
       throw const RepositoryFailure(RepositoryIssue.busy);
     }
     final generation = _snapshotGeneration;

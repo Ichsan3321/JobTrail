@@ -307,10 +307,12 @@ void main() {
       final add = tester.widget<FloatingActionButton>(
         find.byKey(const ValueKey('home-add')),
       );
-      expect(add.onPressed, isNull);
-      expect(add.tooltip, 'Tambah lamaran belum tersedia untuk akun ini');
-      await tester.tap(find.byKey(const ValueKey('home-add')));
-      await tester.pumpAndSettle();
+      expect(add.onPressed, isNotNull);
+      expect(add.tooltip, 'Tambah Lamaran');
+      expect(
+        tester.widget<AppShell>(find.byType(AppShell)).store.allowsLocalWrites,
+        isFalse,
+      );
       expect(find.byType(AppShell), findsOneWidget);
       expect(repo.reads, 2);
       await tester.tap(find.byTooltip('Buka menu akun'));
