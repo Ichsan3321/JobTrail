@@ -7,6 +7,8 @@ import '../../models/app_document.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/input_field.dart';
 import 'document_preview_sheet.dart';
+import 'document_unload_stub.dart'
+    if (dart.library.js_interop) 'document_unload_web.dart';
 
 bool _canSaveDocuments(JobTrailStore store) =>
     store.allowsLocalWrites ||
@@ -916,6 +918,8 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   bool _confirmingDiscard = false;
   bool _accountRecovery = false;
   late final Listenable _draftChanges;
+  late final VoidCallback _stopWatchingUnload;
+  ModalRoute<dynamic>? _sheetRoute;
 
   JobTrailStore get store => widget.store;
   bool get _creating => widget.document == null;
@@ -977,10 +981,21 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       _versionController,
       _notesController,
     ]);
+    _stopWatchingUnload = watchDocumentUnload(
+      () => _sheetRoute?.isActive == true && !_committed && (_dirty || _saving),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The sheet still owns its draft while the discard dialog covers it.
+    _sheetRoute = ModalRoute.of(context);
   }
 
   @override
   void dispose() {
+    _stopWatchingUnload();
     _titleController.dispose();
     _fileNameController.dispose();
     _versionController.dispose();
