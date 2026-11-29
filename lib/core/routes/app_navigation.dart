@@ -20,6 +20,9 @@ class AppNavigation extends ChangeNotifier {
   String? get scheduleApplicationId => _scheduleApplicationId;
   String? get savedBoardApplicationId => _savedBoardApplicationId;
 
+  /// Changes when a new tab or application route takes navigation ownership.
+  int get intentGeneration => _navigationGeneration;
+
   /// The optional ID scopes Schedule or reveals an application saved by Add.
   void showTab(AppTab tab, {String? applicationId}) {
     _navigationGeneration++;

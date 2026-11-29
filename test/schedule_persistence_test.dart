@@ -1645,6 +1645,67 @@ void main() {
       expect(_key('agenda-$id'), findsOneWidget);
       expect(find.text('Agenda tersimpan: Sen, 30 Nov, 10.00 WIB'), findsOne);
     });
+
+    testWidgets('a newer Detail visit invalidates reveal even after Back', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      final gate = await confirmedWhileReadsFail(tester, repo);
+      final navigation = tester
+          .widget<ScheduleScreen>(find.byType(ScheduleScreen))
+          .navigation;
+      unawaited(navigation.openDetail('app-b'));
+      await tester.pumpAndSettle();
+      expect(_key('S03'), findsOneWidget);
+      navigation.back();
+      await tester.pumpAndSettle();
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(store.agendaById(repo.saves.single.agenda.id), isNotNull);
+      expect(_key('schedule-saved-snackbar'), findsNothing);
+      expect(_key('schedule-day-2026-11-24'), findsOneWidget);
+      expect(_key('schedule-day-2026-11-30'), findsNothing);
+    });
+
+    testWidgets('a failed read cannot reveal a cached confirmed agenda', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      final receipt = Completer<AgendaReceipt>();
+      repo.onSave = (_, _) => receipt.future;
+      await _fillSheet(tester, day: '30');
+      await tester.ensureVisible(_key('agenda-save'));
+      await tester.tap(_key('agenda-save'));
+      await tester.pump();
+      final navigator = Navigator.of(tester.element(_key('add-agenda-sheet')));
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(builder: (_) => const Text('Temporary cover')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      final call = repo.saves.single;
+      receipt.complete(repo.commit(call.agenda, call.mode));
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(store.agendaById(call.agenda.id), isNotNull);
+
+      repo.failReads(1);
+      await _tapInSheet(tester, 'agenda-cancel');
+      expect(store.phase, StorePhase.error);
+      expect(_key('schedule-saved-snackbar'), findsNothing);
+      expect(_key('schedule-day-2026-11-24'), findsOneWidget);
+
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pumpAndSettle();
+      expect(repo.saves, hasLength(1));
+      expect(_key('agenda-${call.agenda.id}'), findsOneWidget);
+      expect(_key('schedule-saved-snackbar'), findsOneWidget);
+    });
   });
 
   group('PR #24 re-review: parent options follow the snapshot (finding 4)', () {
@@ -1751,5 +1812,38 @@ void main() {
       await pickReplacementAndSave(tester, repo, store);
       expect(repo.saves, hasLength(2));
     });
+
+    testWidgets(
+      'an absent intent can recover when its parent becomes ineligible',
+      (tester) async {
+        final repo = _ScheduleRepo();
+        final store = await _open(tester, repo);
+        repo.onSave = (agenda, mode) {
+          if (repo.saves.length == 1) {
+            repo.failReads(1);
+            throw const RepositoryFailure(
+              RepositoryIssue.network,
+              writeOutcomeUnknown: true,
+            );
+          }
+          return repo.commit(agenda, mode);
+        };
+        await _fillSheet(tester);
+        await _tapInSheet(tester, 'agenda-save');
+
+        repo.apps = [
+          Application.fromDraft(
+            'app-a',
+            _appA.withStatus(RecruitmentStatus.rejected),
+          ),
+          _appB,
+          _appC,
+        ];
+        await _tapInSheet(tester, 'agenda-reload');
+        expect(repo.saves, hasLength(1));
+        await pickReplacementAndSave(tester, repo, store);
+        expect(repo.saves, hasLength(2));
+      },
+    );
   });
 }

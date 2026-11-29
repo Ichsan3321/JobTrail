@@ -50,6 +50,14 @@ const agendaEligibleStatuses = {
   RecruitmentStatus.interview,
 };
 
+bool canStartAgendaCreate(JobTrailStore store) =>
+    store.allowsLocalWrites ||
+    (store.isConnected &&
+        store.hasSnapshot &&
+        !store.isRefreshing &&
+        !store.isMutating &&
+        (store.phase == StorePhase.ready || store.phase == StorePhase.empty));
+
 TextStyle _text(
   double size, {
   Color color = AppColors.navy,
@@ -380,6 +388,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   /// receipt. The same immutable [agenda] is resent while the outcome of an
   /// earlier attempt is unknown, so the server can replay it idempotently.
   Future<void> _saveRemote(Agenda agenda) async {
+    if (!canStartAgendaCreate(store)) return;
     if (_pending != null) {
       // Resend only with proof of absence from a fresh snapshot.
       if (_mustReload) return;
@@ -388,8 +397,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         return;
       }
     }
-    if (store.applicationById(agenda.applicationId) == null) {
-      // The parent left the snapshot, so a committed agenda was cascaded too.
+    if (!_isEligible(agenda.applicationId)) {
       _discardIntent(_parentMissing);
       return;
     }
@@ -434,7 +442,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   /// "Muat ulang": a read-only recovery. It refreshes the snapshot and never
   /// writes; the result decides whether the intent is saved or resendable.
   Future<void> _reload() async {
-    if (_saving || _reloading) return;
+    if (_saving || _reloading || store.isMutating) return;
     setState(() => _reloading = true);
     try {
       await store.refresh();
@@ -447,7 +455,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   void _reconcileIntent() {
     final id = _confirmedId ?? _pending?.id;
     if (id == null) return;
-    if (store.phase == StorePhase.error || !store.hasSnapshot) {
+    if (!canStartAgendaCreate(store)) {
       setState(() {
         _needsReload = _pending != null;
         _confirmedGone = false;
@@ -459,9 +467,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     }
     if (_confirmedId != null || store.agendaById(id) != null) {
       _settleConfirmed(id);
-    } else if (store.applicationById(_pending!.applicationId) == null) {
-      // Proven absent and its parent is gone: a resend can only be rejected,
-      // so drop the intent and let the user pick another parent.
+    } else if (!_isEligible(_pending!.applicationId)) {
+      // The intent is absent and its parent is no longer eligible. Keep the
+      // draft fields and let the user choose a valid parent for a new intent.
       _discardIntent(_parentMissing);
     } else {
       // Proven absent by a fresh read: resending the same intent is safe.
@@ -475,9 +483,15 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   void _handleFailure(Agenda agenda, RepositoryFailure failure) {
     // The store reconciled before rethrowing an ambiguous write; a committed
     // create is visible in the snapshot by its client ID.
-    if (failure.writeOutcomeUnknown && store.agendaById(agenda.id) != null) {
-      _settleConfirmed(agenda.id);
-      return;
+    if (failure.writeOutcomeUnknown && canStartAgendaCreate(store)) {
+      if (store.agendaById(agenda.id) != null) {
+        _settleConfirmed(agenda.id);
+        return;
+      }
+      if (!_isEligible(agenda.applicationId)) {
+        _discardIntent(_parentMissing);
+        return;
+      }
     }
     switch (failure.issue) {
       case RepositoryIssue.busy:
@@ -524,7 +538,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _finishSaved(id);
       return;
     }
-    final readFailed = store.phase == StorePhase.error || !store.hasSnapshot;
+    final readFailed = !canStartAgendaCreate(store);
     setState(() {
       _pending = null;
       _needsReload = false;
@@ -1026,13 +1040,16 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
 
   bool _confirmedVisible(String id) {
     final agenda = store.agendaById(id);
-    return agenda != null &&
+    return canStartAgendaCreate(store) &&
+        agenda != null &&
         store.applicationById(agenda.applicationId) != null;
   }
 
   Widget _reloadButton() => OutlinedButton.icon(
     key: const ValueKey('agenda-reload'),
-    onPressed: _saving || _reloading || store.isRefreshing ? null : _reload,
+    onPressed: _saving || _reloading || store.isRefreshing || store.isMutating
+        ? null
+        : _reload,
     icon: _reloading
         ? const SizedBox.square(
             dimension: 16,

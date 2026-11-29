@@ -56,6 +56,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   String? _revealId;
   JobTrailStore? _revealStore;
   int? _revealContext;
+  int? _revealNavigationIntent;
 
   /// Schedule context generation: bumped whenever the visible context the
   /// user acts in changes (navigation to a tab or application scope, week,
@@ -85,7 +86,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (!identical(oldWidget.navigation, widget.navigation)) {
       oldWidget.navigation.removeListener(_onNavigation);
       widget.navigation.addListener(_onNavigation);
-      _clearReveal();
+      _newContext();
     }
   }
 
@@ -113,6 +114,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _revealId = null;
     _revealStore = null;
     _revealContext = null;
+    _revealNavigationIntent = null;
   }
 
   void _newContext() {
@@ -128,10 +130,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// only while it is mounted, its route is current, the Schedule tab is
   /// active, the store is the one of the session that saved the agenda and
   /// the Schedule context is still the one the intent started in.
-  bool _ownsFeedback(JobTrailStore? owner, int? generation) =>
+  bool _ownsFeedback(
+    JobTrailStore? owner,
+    int? generation,
+    int? navigationIntent,
+  ) =>
       mounted &&
       identical(store, owner) &&
       generation == _context &&
+      navigationIntent == widget.navigation.intentGeneration &&
       _isActiveTab &&
       (ModalRoute.of(context)?.isCurrent ?? false);
 
@@ -141,13 +148,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// which only accepts a write on a current snapshot with no read or write
   /// in flight; Add mirrors that so the sheet never opens onto a rejection
   /// (loading, refreshing, a failed refresh over cached data, signed out).
-  bool get _canAdd =>
-      store.allowsLocalWrites ||
-      (store.isConnected &&
-          store.hasSnapshot &&
-          !store.isRefreshing &&
-          !store.isMutating &&
-          (store.phase == StorePhase.ready || store.phase == StorePhase.empty));
+  bool get _canAdd => canStartAgendaCreate(store);
 
   /// Opens the add sheet prefilled with the selected date (week view) or the
   /// related application (Agenda Terkait view), then focuses the new agenda.
@@ -156,6 +157,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final appFilter = widget.navigation.scheduleApplicationId;
     final owner = store;
     final intentContext = _context;
+    final navigationIntent = widget.navigation.intentGeneration;
     _clearReveal();
     _sheetOpen = true;
     final String? id;
@@ -169,10 +171,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     } finally {
       _sheetOpen = false;
     }
-    if (id == null || !_ownsFeedback(owner, intentContext)) return;
+    if (id == null || !_ownsFeedback(owner, intentContext, navigationIntent)) {
+      return;
+    }
     _revealId = id;
     _revealStore = owner;
     _revealContext = intentContext;
+    _revealNavigationIntent = navigationIntent;
     _tryReveal();
   }
 
@@ -181,17 +186,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// a successful read without the ID (deleted elsewhere) drops it.
   void _tryReveal() {
     final id = _revealId;
-    final owner = _revealStore;
-    final intentContext = _revealContext;
-    if (id == null || store.isRefreshing || store.isMutating) return;
-    final agenda = store.agendaById(id);
-    if (agenda == null) {
-      if (store.phase != StorePhase.error) _clearReveal();
+    if (id == null || !_canAdd) return;
+    if (!_ownsFeedback(_revealStore, _revealContext, _revealNavigationIntent)) {
+      _clearReveal();
       return;
     }
+    final agenda = store.agendaById(id);
     _clearReveal();
-    if (!_ownsFeedback(owner, intentContext) ||
-        store.applicationById(agenda.applicationId) == null) {
+    if (agenda == null || store.applicationById(agenda.applicationId) == null) {
       return;
     }
     _reveal(agenda);
