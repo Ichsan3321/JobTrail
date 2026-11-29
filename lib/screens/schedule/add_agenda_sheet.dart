@@ -83,7 +83,6 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   final _location = TextEditingController();
   final _notes = TextEditingController();
 
-  late final List<Application> _eligible;
   late final String? _initialAppId;
   // A prefill outside the supported range is ignored (JT-BUG-012).
   late final DateTime? _initialDate =
@@ -114,7 +113,8 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   /// snapshot does not show yet. Recovery is read-only: it is never resent.
   String? _confirmedId;
 
-  /// A fresh read no longer contains [_confirmedId]; nothing is resent.
+  /// A successful read does not show [_confirmedId] (or not its parent):
+  /// saved but not visible yet. Recovery stays read-only; nothing is resent.
   bool _confirmedGone = false;
 
   bool _saving = false;
@@ -130,22 +130,47 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _confirmedId != null ||
       (_pending != null && (_needsReload || store.phase == StorePhase.error));
 
+  /// Parent options always come from the current snapshot, so a reconciling
+  /// read (save, Muat ulang) that removes the chosen parent or brings a new
+  /// eligible application updates the picker without rebuilding the draft.
+  List<Application> get _eligible =>
+      store.applications
+          .where((a) => agendaEligibleStatuses.contains(a.status))
+          .toList()
+        ..sort((a, b) => a.company.compareTo(b.company));
+
+  bool _isEligible(String? id) {
+    final app = id == null ? null : store.applicationById(id);
+    return app != null && agendaEligibleStatuses.contains(app.status);
+  }
+
   @override
   void initState() {
     super.initState();
-    _eligible =
-        store.applications
-            .where((a) => agendaEligibleStatuses.contains(a.status))
-            .toList()
-          ..sort((a, b) => a.company.compareTo(b.company));
     final requested = widget.initialApplicationId;
     // Prefill only when the item exists in the dropdown.
-    _initialAppId = _eligible.any((a) => a.id == requested) ? requested : null;
+    _initialAppId = _isEligible(requested) ? requested : null;
     _appId = _initialAppId;
+    store.addListener(_onStore);
+  }
+
+  /// A new snapshot may drop the selected parent: clear only that choice
+  /// and say why (never a write); every other draft field stays intact.
+  /// While an intent pins the payload ([_locked]) its parent is kept; the
+  /// intent's own reconciliation decides (see [_discardIntent]).
+  void _onStore() {
+    if (!mounted) return;
+    setState(() {
+      if (!_locked && _appId != null && !_isEligible(_appId)) {
+        _appId = null;
+        _error = _parentMissing;
+      }
+    });
   }
 
   @override
   void dispose() {
+    store.removeListener(_onStore);
     _location.dispose();
     _notes.dispose();
     super.dispose();
@@ -304,9 +329,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   static const _confirmedStale =
       'Agenda tersimpan di server, tetapi data terbaru belum termuat. Ketuk '
       '"Muat ulang" untuk menampilkannya.';
-  static const _confirmedMissing =
-      'Agenda sempat tersimpan, tetapi tidak ada pada data terbaru. Agenda '
-      'tidak dikirim ulang; periksa jadwal Anda.';
+  static const _confirmedNotVisible =
+      'Agenda tersimpan, tetapi belum terlihat di data terbaru. Agenda tidak '
+      'dikirim ulang; ketuk "Muat ulang" untuk memeriksa lagi.';
   // JT004: the client ID is not this account's record (an identical retry on
   // an own row replays instead), so nothing was saved under this intent.
   static const _createConflict =
@@ -316,10 +341,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     if (_saving || _reloading || _confirmedId != null) return;
     var agenda = _pending;
     if (agenda == null) {
-      setState(() {
-        _submitted = true;
-        _error = null;
-      });
+      // An open banner (e.g. parent no longer available) stays until the
+      // form is valid; a new attempt clears it in the save paths.
+      setState(() => _submitted = true);
       if (!_formKey.currentState!.validate()) return;
       final time = _time!;
       agenda = Agenda(
@@ -360,7 +384,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       // Resend only with proof of absence from a fresh snapshot.
       if (_mustReload) return;
       if (store.agendaById(agenda.id) != null) {
-        _finishSaved(agenda.id);
+        _settleConfirmed(agenda.id);
         return;
       }
     }
@@ -380,7 +404,8 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _pending = null;
       _needsReload = false;
       if (result.snapshotCurrent) {
-        _finishSaved(result.receipt.id);
+        // A current snapshot does not guarantee it holds the receipt's ID.
+        _settleConfirmed(result.receipt.id);
       } else {
         // Committed on the server: never resend it, only read again.
         _confirmedId = result.receipt.id;
@@ -425,19 +450,19 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     if (store.phase == StorePhase.error || !store.hasSnapshot) {
       setState(() {
         _needsReload = _pending != null;
+        _confirmedGone = false;
         _error = _confirmedId != null
             ? _confirmedStale
             : store.failure?.issue.message ?? _reloadNeeded;
       });
       return;
     }
-    if (store.agendaById(id) != null) {
-      _finishSaved(id);
-    } else if (_confirmedId != null) {
-      setState(() {
-        _confirmedGone = true;
-        _error = _confirmedMissing;
-      });
+    if (_confirmedId != null || store.agendaById(id) != null) {
+      _settleConfirmed(id);
+    } else if (store.applicationById(_pending!.applicationId) == null) {
+      // Proven absent and its parent is gone: a resend can only be rejected,
+      // so drop the intent and let the user pick another parent.
+      _discardIntent(_parentMissing);
     } else {
       // Proven absent by a fresh read: resending the same intent is safe.
       setState(() {
@@ -451,7 +476,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     // The store reconciled before rethrowing an ambiguous write; a committed
     // create is visible in the snapshot by its client ID.
     if (failure.writeOutcomeUnknown && store.agendaById(agenda.id) != null) {
-      _finishSaved(agenda.id);
+      _settleConfirmed(agenda.id);
       return;
     }
     switch (failure.issue) {
@@ -486,8 +511,28 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     _pending = null;
     _needsReload = false;
     _agendaId = null;
+    if (!_isEligible(_appId)) _appId = null;
     _error = message;
   });
+
+  /// The agenda [id] is on the server (receipt, or found by a read). The
+  /// sheet completes only when the current snapshot shows it under a parent
+  /// that is visible too; otherwise it stays open in an explicit "saved but
+  /// not visible yet" state whose only recovery is a read.
+  void _settleConfirmed(String id) {
+    if (_confirmedVisible(id)) {
+      _finishSaved(id);
+      return;
+    }
+    final readFailed = store.phase == StorePhase.error || !store.hasSnapshot;
+    setState(() {
+      _pending = null;
+      _needsReload = false;
+      _confirmedId = id;
+      _confirmedGone = !readFailed;
+      _error = readFailed ? _confirmedStale : _confirmedNotVisible;
+    });
+  }
 
   /// The agenda is on the server. The sheet only closes while it is the
   /// current route; otherwise closing it later returns the same ID. Saved
@@ -497,6 +542,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       _pending = null;
       _needsReload = false;
       _confirmedId = id;
+      _confirmedGone = false;
       _error = null;
     });
     if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -712,49 +758,62 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         ),
       );
 
-  Widget _applicationField() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _labelled(
-        'Lamaran terkait',
-        required: true,
-        DropdownButtonFormField<String>(
-          key: const ValueKey('agenda-application'),
-          initialValue: _appId,
-          isExpanded: true,
-          style: _text(14),
-          icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.navy),
-          decoration: _decoration(
-            hint: 'Pilih lamaran',
-            prefix: Icons.work_outline,
-          ),
-          items: [
-            for (final app in _eligible)
-              DropdownMenuItem(
-                value: app.id,
-                child: Text(
-                  '${app.company} — ${app.position}',
-                  overflow: TextOverflow.ellipsis,
-                  style: _text(14),
+  Widget _applicationField() {
+    final eligible = _eligible;
+    // A pinned (locked) payload keeps showing its parent while it exists.
+    final pinned = _locked && _appId != null && !_isEligible(_appId)
+        ? store.applicationById(_appId!)
+        : null;
+    final options = [...eligible, ?pinned];
+    // Never hand the dropdown a value its items lack (snapshot just changed).
+    final value = options.any((a) => a.id == _appId) ? _appId : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _labelled(
+          'Lamaran terkait',
+          required: true,
+          DropdownButtonFormField<String>(
+            key: const ValueKey('agenda-application'),
+            // A changed initialValue resets the field (didUpdateWidget), so a
+            // parent cleared by a new snapshot is cleared in the form as well.
+            initialValue: value,
+            isExpanded: true,
+            style: _text(14),
+            icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.navy),
+            decoration: _decoration(
+              hint: 'Pilih lamaran',
+              prefix: Icons.work_outline,
+            ),
+            items: [
+              for (final app in options)
+                DropdownMenuItem(
+                  value: app.id,
+                  child: Text(
+                    '${app.company} — ${app.position}',
+                    overflow: TextOverflow.ellipsis,
+                    style: _text(14),
+                  ),
                 ),
-              ),
-          ],
-          onChanged: _eligible.isEmpty || _locked ? null : _setApp,
-          validator: (value) => value == null ? 'Pilih lamaran terkait' : null,
+            ],
+            onChanged: eligible.isEmpty || _locked ? null : _setApp,
+            validator: (value) =>
+                value == null ? 'Pilih lamaran terkait' : null,
+          ),
         ),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        _eligible.isEmpty
-            ? 'Belum ada lamaran berstatus Screening, Test/Psikotes, atau '
-                  'Interview. Ubah status lamaran terlebih dahulu.'
-            : 'Hanya lamaran berstatus Screening, Test/Psikotes, atau '
-                  'Interview yang dapat dipilih.',
-        key: const ValueKey('agenda-application-helper'),
-        style: _text(11, color: AppColors.gray),
-      ),
-    ],
-  );
+        const SizedBox(height: 6),
+        Text(
+          eligible.isEmpty
+              ? 'Belum ada lamaran berstatus Screening, Test/Psikotes, atau '
+                    'Interview. Ubah status lamaran terlebih dahulu.'
+              : 'Hanya lamaran berstatus Screening, Test/Psikotes, atau '
+                    'Interview yang dapat dipilih.',
+          key: const ValueKey('agenda-application-helper'),
+          style: _text(11, color: AppColors.gray),
+        ),
+      ],
+    );
+  }
 
   Widget _typeField() => FormField<void>(
     validator: (_) => _type == null ? 'Pilih jenis agenda' : null,
@@ -961,10 +1020,14 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
   /// absence, or a confirmed write is not yet visible in the snapshot.
   bool get _showReload {
     final confirmed = _confirmedId;
-    if (confirmed != null) {
-      return !_confirmedGone && store.agendaById(confirmed) == null;
-    }
+    if (confirmed != null) return !_confirmedVisible(confirmed);
     return _mustReload;
+  }
+
+  bool _confirmedVisible(String id) {
+    final agenda = store.agendaById(id);
+    return agenda != null &&
+        store.applicationById(agenda.applicationId) != null;
   }
 
   Widget _reloadButton() => OutlinedButton.icon(
@@ -992,14 +1055,20 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
 
   Widget _errorBanner(String message) {
     // A confirmed write is good news that is only waiting for a read.
-    final info = _confirmedId != null && !_confirmedGone;
+    final info = _confirmedId != null;
     final foreground = info
         ? AppColors.primaryDark
         : RecruitmentStatus.rejected.foreground;
     return Semantics(
       liveRegion: true,
       child: Container(
-        key: ValueKey(info ? 'agenda-saved-stale' : 'agenda-error'),
+        key: ValueKey(
+          !info
+              ? 'agenda-error'
+              : _confirmedGone
+              ? 'agenda-saved-not-visible'
+              : 'agenda-saved-stale',
+        ),
         padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
           color: info

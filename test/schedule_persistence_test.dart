@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/core/constants/app_tokens.dart';
 import 'package:jobtrail/core/routes/app_navigation.dart';
 import 'package:jobtrail/data/jobtrail_repository.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
@@ -57,6 +59,16 @@ final _appB = _app(
 );
 const _appALabel = 'Sinar Data — Data Analyst Intern';
 
+/// Eligible application that only appears after a reconciling read.
+final _appC = _app(
+  'app-c',
+  'Cahaya Labs',
+  'ML Engineer Intern',
+  RecruitmentStatus.interview,
+  15,
+);
+const _appCLabel = 'Cahaya Labs — ML Engineer Intern';
+
 /// 17.30 UTC on 24 Nov is 00.30 WIB on 25 Nov.
 final _crossing = Agenda(
   id: 'agenda-cross',
@@ -106,15 +118,29 @@ class _ScheduleRepo extends FakeJobTrailRepository {
   final saves = <_SaveCall>[];
   late FutureOr<AgendaReceipt> Function(Agenda, SaveMode) onSave = commit;
 
-  JobTrailSnapshot current() => JobTrailSnapshot(
-    referenceDate: _referenceDate,
-    referenceInstantUtc: _referenceInstant,
-    applications: apps,
-    agendas: rows,
-    documents: const [],
-    history: const [],
-    applicationRevisions: {for (final app in apps) app.id: 1},
-  );
+  /// Committed rows / parents a successful read does not return yet (e.g. a
+  /// lagging read replica). They stay committed; only reads omit them.
+  final hiddenRows = <String>{};
+  final hiddenApps = <String>{};
+
+  JobTrailSnapshot current() {
+    final visibleApps = [
+      for (final app in apps)
+        if (!hiddenApps.contains(app.id)) app,
+    ];
+    return JobTrailSnapshot(
+      referenceDate: _referenceDate,
+      referenceInstantUtc: _referenceInstant,
+      applications: visibleApps,
+      agendas: [
+        for (final row in rows)
+          if (!hiddenRows.contains(row.id)) row,
+      ],
+      documents: const [],
+      history: const [],
+      applicationRevisions: {for (final app in visibleApps) app.id: 1},
+    );
+  }
 
   /// IDs whose `agendas` row belongs to another account (global PK `id`).
   final foreignIds = <String>{};
@@ -821,9 +847,15 @@ void main() {
       repo.rows.removeWhere((row) => row.id == repo.saves.single.agenda.id);
       await _tapInSheet(tester, 'agenda-reload');
 
-      expect(find.textContaining('tidak ada pada data terbaru'), findsOne);
-      expect(_key('agenda-reload'), findsNothing);
+      // Explicit "saved but not visible" state; recovery stays read-only.
+      expect(_key('agenda-saved-not-visible'), findsOneWidget);
+      expect(find.textContaining('belum terlihat di data terbaru'), findsOne);
+      expect(_key('agenda-reload'), findsOneWidget);
       expect(_enabled(tester, 'agenda-save'), isFalse);
+      final reads = repo.reads;
+      await _tapInSheet(tester, 'agenda-reload');
+      expect(repo.reads, reads + 1);
+      expect(_key('agenda-saved-not-visible'), findsOneWidget);
       await _tapInSheet(tester, 'agenda-cancel');
       expect(_key('add-agenda-sheet'), findsNothing);
       expect(repo.saves, hasLength(1));
@@ -1128,6 +1160,596 @@ void main() {
       await tester.tap(_key('schedule-day-2026-11-26'));
       await tester.pumpAndSettle();
       expect(_key('agenda-agenda-cross'), findsOneWidget);
+    });
+  });
+
+  group('PR #24 re-review: confirmed receipt must be visible (finding 1)', () {
+    testWidgets('first refresh succeeds without the confirmed ID: the sheet '
+        'stays open as "saved, not visible yet" and recovery only reads', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      repo.onSave = (agenda, mode) {
+        final receipt = repo.commit(agenda, mode);
+        // Committed, but the reconciling read does not return the row yet.
+        repo.hiddenRows.add(agenda.id);
+        return receipt;
+      };
+      await _fillSheet(tester);
+      final reads = repo.reads;
+      await _tapInSheet(tester, 'agenda-save');
+
+      // The store's reconciling read succeeded (snapshot current) ...
+      expect(repo.reads, reads + 1);
+      expect(store.phase, StorePhase.ready);
+      final id = repo.saves.single.agenda.id;
+      expect(store.agendaById(id), isNull);
+      // ... but the sheet does not close silently: explicit state instead.
+      expect(_key('add-agenda-sheet'), findsOneWidget);
+      expect(_key('agenda-saved-not-visible'), findsOneWidget);
+      expect(find.textContaining('belum terlihat di data terbaru'), findsOne);
+      expect(_saveLabel(tester), 'Tersimpan');
+      expect(_enabled(tester, 'agenda-save'), isFalse);
+      expect(_key('agenda-reload'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Read-only recovery: still not visible → still open, no write.
+      await _tapInSheet(tester, 'agenda-reload');
+      expect(repo.reads, reads + 2);
+      expect(_key('add-agenda-sheet'), findsOneWidget);
+      expect(_key('agenda-saved-not-visible'), findsOneWidget);
+      await tester.tap(_key('agenda-save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(repo.saves, hasLength(1));
+
+      // Visible now: only then does the sheet complete and reveal it.
+      repo.hiddenRows.clear();
+      await _tapInSheet(tester, 'agenda-reload');
+      expect(repo.reads, reads + 3);
+      expect(repo.saves, hasLength(1));
+      expect(_key('add-agenda-sheet'), findsNothing);
+      expect(find.text('Agenda tersimpan: Rab, 25 Nov, 10.00 WIB'), findsOne);
+      expect(_key('agenda-$id'), findsOneWidget);
+    });
+
+    testWidgets('confirmed agenda whose parent is not in the snapshot does '
+        'not auto-complete', (tester) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      repo.onSave = (agenda, mode) {
+        final receipt = repo.commit(agenda, mode);
+        repo.hiddenApps.add(agenda.applicationId);
+        return receipt;
+      };
+      await _fillSheet(tester);
+      await _tapInSheet(tester, 'agenda-save');
+
+      final id = repo.saves.single.agenda.id;
+      expect(store.agendaById(id), isNotNull);
+      expect(store.applicationById('app-a'), isNull);
+      expect(_key('add-agenda-sheet'), findsOneWidget);
+      expect(_key('agenda-saved-not-visible'), findsOneWidget);
+      expect(_key('agenda-reload'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      repo.hiddenApps.clear();
+      await _tapInSheet(tester, 'agenda-reload');
+      expect(repo.saves, hasLength(1));
+      expect(_key('add-agenda-sheet'), findsNothing);
+      expect(_key('agenda-$id'), findsOneWidget);
+    });
+  });
+
+  group('PR #24 re-review: Add follows write readiness (finding 2)', () {
+    const hint = 'Tersedia setelah data terbaru dimuat';
+
+    void expectAdd(WidgetTester tester, {required bool enabled}) {
+      expect(
+        tester.widget<InkWell>(_key('schedule-add')).onTap != null,
+        enabled,
+        reason: 'header Add tap handler',
+      );
+      expect(
+        tester.getSemantics(_key('schedule-add-semantics')),
+        isSemantics(
+          label: 'Tambah agenda',
+          hint: enabled ? null : hint,
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: enabled,
+        ),
+      );
+      final surface = tester.widget<Material>(_key('schedule-add-surface'));
+      final icon = tester.widget<Icon>(_key('schedule-add-icon'));
+      final theme = Theme.of(tester.element(_key('schedule-add')));
+      if (enabled) {
+        expect(surface.color, AppColors.primary);
+        expect(icon.color, AppColors.white);
+      } else {
+        expect(surface.color, theme.colorScheme.surfaceContainerHighest);
+        expect(icon.color, theme.disabledColor);
+      }
+    }
+
+    void expectEmptyAdd(WidgetTester tester, {required bool enabled}) {
+      final button = tester.widget<FilledButton>(_key('schedule-empty-add'));
+      expect(button.onPressed != null, enabled);
+      expect(
+        tester.getSemantics(_key('schedule-empty-add')),
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: enabled),
+      );
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: _key('schedule-empty-add'),
+          matching: find.byType(RichText),
+        ),
+      );
+      final color = label.text.style?.color;
+      if (enabled) {
+        expect(color, AppColors.white);
+      } else {
+        expect(color, isNot(AppColors.white));
+      }
+    }
+
+    /// Selects an empty day of the current week so the empty-state Add shows.
+    Future<void> showEmptyDay(WidgetTester tester) async {
+      await tester.tap(_key('schedule-day-2026-11-27'));
+      await tester.pumpAndSettle();
+      expect(_key('schedule-empty'), findsOneWidget);
+    }
+
+    Future<void> tapAdd(WidgetTester tester) async {
+      await tester.tap(_key('schedule-add'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> accountReload(
+      WidgetTester tester, {
+      bool backToSchedule = true,
+    }) async {
+      await tester.tap(_key('nav-home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Buka menu akun'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Muat ulang data'));
+      await tester.pump();
+      if (!backToSchedule) return;
+      Navigator.of(tester.element(find.text('Muat ulang data'))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(_key('nav-schedule'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('loading: header and empty-state Add are disabled', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo, load: false);
+      expect(store.phase, StorePhase.loading);
+      expectAdd(tester, enabled: false);
+      expectEmptyAdd(tester, enabled: false);
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsNothing);
+      await tester.tap(_key('schedule-empty-add'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(_key('add-agenda-sheet'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('loading in the app: no Add before the first snapshot, '
+        'enabled once it is loaded', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = _ScheduleRepo();
+      final gate = repo.holdNextRead();
+      await mount(tester, TestSession(), (_) => repo);
+      expect(find.text('Memuat data JobTrail'), findsOne);
+      expect(_key('schedule-add'), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      await tester.tap(_key('nav-schedule'));
+      await tester.pumpAndSettle();
+      expectAdd(tester, enabled: true);
+      semantics.dispose();
+    });
+
+    testWidgets('refresh in flight, refresh failed over cached data, and '
+        'recovery through "Coba lagi"', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = _ScheduleRepo();
+      await mount(tester, TestSession(), (_) => repo);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('nav-schedule'));
+      await tester.pumpAndSettle();
+      await showEmptyDay(tester);
+      expectAdd(tester, enabled: true);
+      expectEmptyAdd(tester, enabled: true);
+
+      // Refresh in flight (account sheet "Muat ulang data").
+      final refreshing = repo.holdNextRead();
+      await accountReload(tester);
+      expect(find.byType(ScheduleScreen), findsOneWidget);
+      expectAdd(tester, enabled: false);
+      expectEmptyAdd(tester, enabled: false);
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsNothing);
+      refreshing.complete();
+      await tester.pumpAndSettle();
+      expectAdd(tester, enabled: true);
+      expectEmptyAdd(tester, enabled: true);
+
+      // Refresh failed: cached snapshot still shown, writes not ready.
+      repo.failReads(1);
+      await accountReload(tester);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Snapshot terakhir'), findsOne);
+      expect(find.byType(ScheduleScreen), findsOneWidget);
+      expectAdd(tester, enabled: false);
+      expectEmptyAdd(tester, enabled: false);
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsNothing);
+
+      // Recovery: "Coba lagi" in flight keeps Add disabled ...
+      final recovering = repo.holdNextRead();
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pump();
+      expectAdd(tester, enabled: false);
+      expectEmptyAdd(tester, enabled: false);
+      // ... and a successful read enables it again; the sheet opens.
+      recovering.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Snapshot terakhir'), findsNothing);
+      expectAdd(tester, enabled: true);
+      expectEmptyAdd(tester, enabled: true);
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsOneWidget);
+      expect(repo.saves, isEmpty);
+      semantics.dispose();
+    });
+
+    testWidgets('another write in flight disables Add until it settles', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final repo = _ScheduleRepo();
+      final pending = Completer<AgendaReceipt>();
+      repo.onSave = (_, _) => pending.future;
+      final store = await _open(tester, repo);
+      await _fillSheet(tester, day: '30');
+      await tester.ensureVisible(_key('agenda-save'));
+      await tester.tap(_key('agenda-save'));
+      await tester.pump();
+      // Navigation closes the modal while the request is still pending.
+      tester
+          .widget<ScheduleScreen>(find.byType(ScheduleScreen))
+          .navigation
+          .showTab(AppTab.schedule);
+      await tester.pumpAndSettle();
+      expect(store.isMutating, isTrue);
+      expectAdd(tester, enabled: false);
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsNothing);
+
+      pending.complete(repo.commit(repo.saves.single.agenda, SaveMode.create));
+      await tester.pumpAndSettle();
+      expectAdd(tester, enabled: true);
+      semantics.dispose();
+    });
+
+    testWidgets('session expiry and sign-out leave no Add to tap', (
+      tester,
+    ) async {
+      final session = TestSession();
+      final repo = _ScheduleRepo();
+      await mount(tester, session, (_) => repo);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('nav-schedule'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<InkWell>(_key('schedule-add')).onTap, isNotNull);
+
+      // The session expired: the read is rejected and the snapshot cleared.
+      repo.read = () =>
+          throw const RepositoryFailure(RepositoryIssue.authentication);
+      await accountReload(tester, backToSchedule: false);
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Muat ulang data'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(ScheduleScreen), findsNothing);
+      expect(_key('schedule-add'), findsNothing);
+      expect(find.text('Data JobTrail belum dapat dimuat'), findsOne);
+
+      // Signing out from there tears the account scope down.
+      await tester.tap(find.widgetWithText(TextButton, 'Keluar'));
+      await tester.pumpAndSettle();
+      expect(session.signOuts, 1);
+      expect(repo.disposed, isTrue);
+      expect(find.byType(ScheduleScreen), findsNothing);
+      expect(_key('schedule-add'), findsNothing);
+      expect(repo.saves, isEmpty);
+    });
+
+    testWidgets('mock store: Add stays enabled and opens the sheet', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = JobTrailStore.demo();
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        JobTrailApp(showAuthentication: false, store: store),
+      );
+      await tester.tap(_key('nav-schedule'));
+      await tester.pumpAndSettle();
+      expectAdd(tester, enabled: true);
+      final before = store.agendas.length;
+      await tapAdd(tester);
+      expect(_key('add-agenda-sheet'), findsOneWidget);
+      semantics.dispose();
+      expect(store.agendas, hasLength(before));
+    });
+  });
+
+  group('PR #24 re-review: late feedback keeps to its context (finding 3)', () {
+    /// Week view → agenda card of [agendaKey] → Detail → its related agenda
+    /// card → Schedule "Agenda Terkait" scoped to that application.
+    Future<void> openRelated(
+      WidgetTester tester,
+      String agendaKey,
+      String relatedLabel,
+      String company,
+    ) async {
+      await tester.scrollUntilVisible(
+        _key(agendaKey),
+        120,
+        scrollable: find
+            .descendant(of: _key('S05'), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_key(agendaKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(relatedLabel));
+      await tester.pumpAndSettle();
+      expect(find.text('Agenda untuk $company'), findsOne);
+      await tester.scrollUntilVisible(
+        _key('schedule-add'),
+        -120,
+        scrollable: find
+            .descendant(of: _key('S05'), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// In the scope of A: saves an agenda whose receipt is confirmed while
+    /// reads fail, closes the sheet and leaves its reconciling read held.
+    Future<Completer<void>> confirmedWhileReadsFail(
+      WidgetTester tester,
+      _ScheduleRepo repo,
+    ) async {
+      repo.onSave = (agenda, mode) {
+        final receipt = repo.commit(agenda, mode);
+        repo.failReads(2);
+        return receipt;
+      };
+      await _fillSheet(tester, day: '30');
+      await _tapInSheet(tester, 'agenda-save');
+      expect(_key('agenda-saved-stale'), findsOneWidget);
+      final gate = repo.holdNextRead();
+      await _tapInSheet(tester, 'agenda-cancel');
+      expect(_key('add-agenda-sheet'), findsNothing);
+      return gate;
+    }
+
+    void expectSelected(WidgetTester tester, String filter) => expect(
+      tester.getSemantics(_key('schedule-filter-$filter')),
+      isSemantics(isSelected: true),
+    );
+
+    for (final filterB in [false, true]) {
+      testWidgets('reconciliation for A arriving in the "Agenda Terkait" view '
+          'of B changes neither B\'s scope nor its filter '
+          '(${filterB ? 'B filtered to Test' : 'B unfiltered'})', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final repo = _ScheduleRepo();
+        final store = await _open(tester, repo);
+        await openRelated(
+          tester,
+          'agenda-agenda-cross',
+          'Agenda berikutnya',
+          'Sinar Data',
+        );
+        final gate = await confirmedWhileReadsFail(tester, repo);
+        final id = repo.saves.single.agenda.id;
+
+        // The user moves on to B (through its Detail) and filters it.
+        await tester.tap(find.text('Tampilkan semua agenda'));
+        await tester.pumpAndSettle();
+        await openRelated(
+          tester,
+          'agenda-agenda-earlier',
+          'Agenda Terkait',
+          'Kopi Teknologi',
+        );
+        if (filterB) {
+          await tester.tap(_key('schedule-filter-test'));
+          await tester.pumpAndSettle();
+        }
+        expectSelected(tester, filterB ? 'test' : 'all');
+
+        // A's late read lands now.
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        // A is reconciled into the store ...
+        expect(store.agendaById(id), isNotNull);
+        expect(repo.saves, hasLength(1));
+        // ... but B's view, scope and filter are untouched, with no snackbar.
+        expect(find.text('Agenda untuk Kopi Teknologi'), findsOne);
+        expectSelected(tester, filterB ? 'test' : 'all');
+        expect(_key('agenda-agenda-earlier'), findsOneWidget);
+        expect(_key('agenda-$id'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.textContaining('Agenda tersimpan'), findsNothing);
+        // Back to all agendas: the week was not moved to A's 30 Nov either.
+        await tester.tap(find.text('Tampilkan semua agenda'));
+        await tester.pumpAndSettle();
+        expect(_key('schedule-day-2026-11-24'), findsOneWidget);
+        expect(_key('schedule-day-2026-11-30'), findsNothing);
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('a newer week/day choice in the same tab is not overridden', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      final gate = await confirmedWhileReadsFail(tester, repo);
+      final id = repo.saves.single.agenda.id;
+      await tester.tap(_key('schedule-day-2026-11-26'));
+      await tester.pumpAndSettle();
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(store.agendaById(id), isNotNull);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(_key('schedule-day-2026-11-24'), findsOneWidget);
+      expect(_key('schedule-day-2026-11-30'), findsNothing);
+      expect(
+        tester.widget<Text>(_key('schedule-summary-title')).data,
+        'Tidak ada agenda pada Kamis, 26 Nov',
+      );
+      expect(repo.saves, hasLength(1));
+    });
+
+    testWidgets('same context: the late read still reveals the agenda', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      await _open(tester, repo);
+      final gate = await confirmedWhileReadsFail(tester, repo);
+      final id = repo.saves.single.agenda.id;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(_key('schedule-day-2026-11-30'), findsOneWidget);
+      expect(_key('agenda-$id'), findsOneWidget);
+      expect(find.text('Agenda tersimpan: Sen, 30 Nov, 10.00 WIB'), findsOne);
+    });
+  });
+
+  group('PR #24 re-review: parent options follow the snapshot (finding 4)', () {
+    Future<void> openParentMenu(WidgetTester tester) =>
+        _tapInSheet(tester, 'agenda-application');
+
+    void expectDraftKept(WidgetTester tester) {
+      expect(find.text('Kantor Sinar'), findsOne);
+      expect(
+        find.descendant(
+          of: _key('agenda-time'),
+          matching: find.text('10.00 WIB'),
+        ),
+        findsOne,
+      );
+    }
+
+    Future<void> pickReplacementAndSave(
+      WidgetTester tester,
+      _ScheduleRepo repo,
+      JobTrailStore store,
+    ) async {
+      expect(_key('agenda-error'), findsOneWidget);
+      expect(
+        find.text('Lamaran terkait sudah tidak tersedia. Pilih lamaran lain.'),
+        findsOne,
+      );
+      expect(find.text('Pilih lamaran'), findsOne);
+      expectDraftKept(tester);
+      expect(_saveLabel(tester), 'Simpan Agenda');
+
+      await openParentMenu(tester);
+      expect(find.text(_appALabel), findsNothing);
+      expect(find.text(_appCLabel), findsWidgets);
+      await tester.tap(find.text(_appCLabel).last);
+      await tester.pumpAndSettle();
+      await _tapInSheet(tester, 'agenda-save');
+
+      final first = repo.saves.first.agenda;
+      final last = repo.saves.last.agenda;
+      expect(last.applicationId, 'app-c');
+      expect(last.id, isNot(first.id));
+      expect(last.type, first.type);
+      expect(last.scheduledAt, first.scheduledAt);
+      expect(last.locationOrLink, 'Kantor Sinar');
+      expect(repo.saves.last.mode, SaveMode.create);
+      expect(_key('add-agenda-sheet'), findsNothing);
+      expect(store.agendaById(last.id)?.applicationId, 'app-c');
+      expect(_key('agenda-${last.id}'), findsOneWidget);
+    }
+
+    testWidgets('server reports the parent gone; reconciliation brings a new '
+        'eligible application that can be picked without a new draft', (
+      tester,
+    ) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      var first = true;
+      repo.onSave = (agenda, mode) {
+        if (first) {
+          first = false;
+          // Deleted elsewhere (agendas cascade); a new eligible app exists.
+          repo.apps = [_appB, _appC];
+          repo.rows.removeWhere((row) => row.applicationId == 'app-a');
+          throw const RepositoryFailure(RepositoryIssue.unavailable);
+        }
+        return repo.commit(agenda, mode);
+      };
+      await _fillSheet(tester);
+      await _tapInSheet(tester, 'agenda-save');
+      expect(repo.saves, hasLength(1));
+      await pickReplacementAndSave(tester, repo, store);
+      expect(repo.saves, hasLength(2));
+    });
+
+    testWidgets('Muat ulang recovery drops a vanished parent and lists the '
+        'new eligible application', (tester) async {
+      final repo = _ScheduleRepo();
+      final store = await _open(tester, repo);
+      var first = true;
+      repo.onSave = (agenda, mode) {
+        if (first) {
+          first = false;
+          repo.failReads(1);
+          throw const RepositoryFailure(
+            RepositoryIssue.network,
+            writeOutcomeUnknown: true,
+          );
+        }
+        return repo.commit(agenda, mode);
+      };
+      await _fillSheet(tester);
+      await _tapInSheet(tester, 'agenda-save');
+      expect(_key('agenda-reload'), findsOneWidget);
+      // Meanwhile A is deleted elsewhere and C becomes eligible.
+      repo.apps = [_appB, _appC];
+      repo.rows.removeWhere((row) => row.applicationId == 'app-a');
+
+      await _tapInSheet(tester, 'agenda-reload');
+      // The read proved the intent absent and its parent gone: nothing is
+      // resent, the intent is dropped and the picker follows the snapshot.
+      expect(repo.saves, hasLength(1));
+      expect(_key('agenda-reload'), findsNothing);
+      await pickReplacementAndSave(tester, repo, store);
+      expect(repo.saves, hasLength(2));
     });
   });
 }
