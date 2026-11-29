@@ -28,8 +28,11 @@ abstract interface class GoogleOAuthProvider implements SessionAuthProvider {
 
 enum AuthPhase { loading, signedOut, authenticated, recovery, error }
 
+typedef AuthSessionIdentity = ({String userId, String sessionId});
+
 class AuthSession {
-  const AuthSession.loading() : this._(AuthPhase.loading);
+  const AuthSession.loading({AuthSessionIdentity? retryIdentity})
+    : this._(AuthPhase.loading, retryIdentity: retryIdentity);
   const AuthSession.signedOut({AuthIssue? issue})
     : this._(AuthPhase.signedOut, issue: issue);
   const AuthSession.authenticated(
@@ -37,17 +40,19 @@ class AuthSession {
     DateTime expiresAt, {
     String? displayName,
     String? email,
+    String? sessionId,
   }) : this._(
          AuthPhase.authenticated,
          userId: userId,
          expiresAt: expiresAt,
          displayName: displayName,
          email: email,
+         sessionId: sessionId,
        );
   const AuthSession.recovery(String userId, DateTime expiresAt)
     : this._(AuthPhase.recovery, userId: userId, expiresAt: expiresAt);
-  const AuthSession.error(AuthIssue issue)
-    : this._(AuthPhase.error, issue: issue);
+  const AuthSession.error(AuthIssue issue, {AuthSessionIdentity? retryIdentity})
+    : this._(AuthPhase.error, issue: issue, retryIdentity: retryIdentity);
   const AuthSession._(
     this.phase, {
     this.userId,
@@ -55,6 +60,8 @@ class AuthSession {
     this.issue,
     this.displayName,
     this.email,
+    this.sessionId,
+    this.retryIdentity,
   });
 
   final AuthPhase phase;
@@ -63,6 +70,13 @@ class AuthSession {
   final AuthIssue? issue;
   final String? displayName;
   final String? email;
+  // Stable provider identifier. Access tokens stay inside the adapter.
+  final String? sessionId;
+  final AuthSessionIdentity? retryIdentity;
+
+  AuthSessionIdentity? get identity => userId != null && sessionId != null
+      ? (userId: userId!, sessionId: sessionId!)
+      : null;
 }
 
 enum AuthIssue implements Exception {

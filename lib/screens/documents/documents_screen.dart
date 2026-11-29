@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
@@ -18,26 +17,12 @@ bool _canSaveDocuments(JobTrailStore store) =>
         (store.phase == StorePhase.ready || store.phase == StorePhase.empty));
 
 class DocumentsScreen extends StatefulWidget {
-  const DocumentsScreen({super.key, required this.store, this.isActiveTab})
-    : _exerciseDeferredMutations = false;
-
-  /// Exercises the retained edit/delete implementation with a fake repository.
-  /// No application route uses this constructor; release/profile stay gated.
-  @visibleForTesting
-  const DocumentsScreen.deferredMutationsForTesting({
-    super.key,
-    required this.store,
-    this.isActiveTab,
-  }) : _exerciseDeferredMutations = true;
+  const DocumentsScreen({super.key, required this.store, this.isActiveTab});
 
   final JobTrailStore store;
   // Read live navigation state, not the IndexedStack's shared route state.
   // Standalone screens (e.g. widget tests) own their own route.
   final bool Function()? isActiveTab;
-  final bool _exerciseDeferredMutations;
-
-  bool get _allowConnectedEditDelete =>
-      kDebugMode && _exerciseDeferredMutations;
 
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
@@ -48,28 +33,32 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   String _query = '';
   DocumentCategory? _selectedCategory;
   bool _deleteBusy = false;
-  ({String id, bool committed})? _deleteRecovery;
+  bool _formOpen = false;
+  String? _unknownDeleteId;
 
   JobTrailStore get store => widget.store;
   bool get _canWriteDocuments =>
-      !_deleteBusy && _deleteRecovery == null && _canSaveDocuments(store);
+      !_deleteBusy &&
+      _unknownDeleteId == null &&
+      !store.hasUnreconciledDocumentMutation &&
+      _canSaveDocuments(store);
 
   bool get _ownsActiveTab => widget.isActiveTab?.call() ?? true;
 
-  // Even revision-aware remote mutations remain gated until hosted rollout
-  // and separate screen approval. Legacy snapshots have no revision.
+  // Remote mutations require a positive server revision. Legacy records
+  // remain read-only (preview is still available).
   bool _canEditDelete(String id) =>
       _canWriteDocuments &&
       (store.allowsLocalWrites ||
-          (widget._allowConnectedEditDelete &&
-              (store.documentRevision(id) ?? 0) > 0));
+          (store.isConnected && (store.documentRevision(id) ?? 0) > 0));
 
   @override
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.store, store)) {
       _deleteBusy = false;
-      _deleteRecovery = null;
+      _formOpen = false;
+      _unknownDeleteId = null;
     }
   }
 
@@ -102,20 +91,26 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     builder: (context, _) {
       final documents = _visibleDocuments();
       final total = store.documents.length;
+      final recovery = store.documentRecovery;
       return ListView(
         key: const ValueKey('S06'),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
         children: [
           _buildHeader(total),
-          if (store.isConnected && !widget._allowConnectedEditDelete)
+          if (store.isConnected &&
+              store.documents.any((document) => (document.revision ?? 0) <= 0))
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'Edit dan hapus metadata server belum tersedia.',
+                'Edit dan hapus tidak tersedia untuk dokumen tanpa revisi server.',
                 style: TextStyle(fontSize: 11, color: AppColors.gray),
               ),
             ),
-          if (_deleteRecovery != null) _buildDeleteRecovery(),
+          if (_unknownDeleteId != null)
+            _buildMutationRecovery(null)
+          else if (recovery != null &&
+              (recovery.updateReceipt == null || !_formOpen))
+            _buildMutationRecovery(recovery),
           const SizedBox(height: 18),
           _buildSearchField(),
           const SizedBox(height: 12),
@@ -364,6 +359,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _openDocumentForm([AppDocument? existing]) async {
     final activeStore = store;
     if (!_ownsActiveTab ||
+        _formOpen ||
         !_canWriteDocuments ||
         (existing != null && !_canEditDelete(existing.id))) {
       return;
@@ -378,6 +374,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final revisionAtDraftOpen = current == null
         ? null
         : activeStore.documentRevision(current.id);
+    setState(() => _formOpen = true);
     final message = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -396,11 +393,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         revisionAtDraftOpen: revisionAtDraftOpen,
         isOwnerActive: () =>
             mounted && identical(store, activeStore) && _ownsActiveTab,
-        allowConnectedEditDelete: widget._allowConnectedEditDelete,
         onLateResult: (message) => _showMutationResult(activeStore, message),
       ),
     );
-    if (message != null) _showMutationResult(activeStore, message);
+    if (!mounted || !identical(store, activeStore)) return;
+    setState(() => _formOpen = false);
+    if (message != null) {
+      final recovery = activeStore.documentRecovery;
+      if (recovery != null &&
+          recovery.reconciled &&
+          recovery.id == current?.id) {
+        activeStore.dismissDocumentRecovery(recovery);
+      }
+      _showMutationResult(activeStore, message);
+    }
   }
 
   Future<void> _confirmDelete(AppDocument document) async {
@@ -489,9 +495,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       if (!mounted || !identical(store, activeStore)) return;
       if (!result.snapshotCurrent ||
           activeStore.documentById(result.receipt) != null) {
-        setState(() {
-          _deleteRecovery = (id: result.receipt, committed: true);
-        });
         _showMutationResult(
           activeStore,
           'Penghapusan dikonfirmasi server. Muat ulang daftar dokumen.',
@@ -503,7 +506,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       if (!mounted || !identical(store, activeStore)) return;
       if (failure.writeOutcomeUnknown) {
         setState(() {
-          _deleteRecovery = (id: document.id, committed: false);
+          _unknownDeleteId = document.id;
         });
         _showMutationResult(
           activeStore,
@@ -518,7 +521,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       if (!mounted || !identical(store, activeStore)) return;
       if (activeStore.isConnected) {
         setState(() {
-          _deleteRecovery = (id: document.id, committed: false);
+          _unknownDeleteId = document.id;
         });
       }
       _showMutationResult(activeStore, RepositoryIssue.unexpected.message);
@@ -529,34 +532,63 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  Widget _buildDeleteRecovery() => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _deleteRecovery!.committed
-                ? 'Penghapusan dikonfirmasi server. Daftar perlu dimuat ulang.'
-                : 'Hasil hapus belum terkonfirmasi. Periksa data terbaru dahulu.',
-          ),
-        ),
-        TextButton(
-          key: const ValueKey('documents-delete-refresh'),
-          onPressed: _deleteBusy || store.isMutating || store.isRefreshing
-              ? null
-              : _refreshAfterDelete,
-          child: const Text('Muat Ulang Dokumen'),
-        ),
-      ],
-    ),
-  );
+  Widget _buildMutationRecovery(DocumentMutationRecovery? recovery) {
+    final isUpdate = recovery?.updateReceipt != null;
+    final reconciled = recovery?.reconciled == true;
+    final updateMissing =
+        isUpdate &&
+        _canSaveDocuments(store) &&
+        store.documentById(recovery!.id) == null;
+    final message = switch ((recovery, isUpdate, reconciled)) {
+      (null, _, _) =>
+        'Hasil hapus belum terkonfirmasi. Periksa data terbaru dahulu.',
+      (_, true, true) =>
+        'Metadata sudah disimpan di server. Data terbaru telah dimuat.',
+      (_, true, false) =>
+        updateMissing
+            ? 'Metadata sudah disimpan, tetapi dokumen tidak tersedia pada data terbaru.'
+            : 'Metadata sudah disimpan di server. Muat ulang untuk memeriksa data terbaru.',
+      (_, false, true) => 'Metadata dokumen dihapus.',
+      (_, false, false) =>
+        'Penghapusan dikonfirmasi server. Daftar perlu dimuat ulang.',
+    };
+    final busy = _deleteBusy || store.isMutating || store.isRefreshing;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(liveRegion: true, child: Text(message)),
+          if (!reconciled)
+            TextButton(
+              key: ValueKey(
+                isUpdate
+                    ? 'documents-update-refresh'
+                    : 'documents-delete-refresh',
+              ),
+              onPressed: busy
+                  ? null
+                  : recovery == null
+                  ? _refreshAfterUnknownDelete
+                  : store.refresh,
+              child: const Text('Muat Ulang Dokumen'),
+            ),
+          if (recovery != null && (reconciled || updateMissing))
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => store.dismissDocumentRecovery(recovery),
+              child: const Text('Tutup'),
+            ),
+        ],
+      ),
+    );
+  }
 
-  Future<void> _refreshAfterDelete() async {
+  Future<void> _refreshAfterUnknownDelete() async {
     final activeStore = store;
-    final recovery = _deleteRecovery;
-    if (recovery == null ||
+    final id = _unknownDeleteId;
+    if (id == null ||
         _deleteBusy ||
         activeStore.isMutating ||
         activeStore.isRefreshing) {
@@ -573,17 +605,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         );
         return;
       }
-      final stillPresent = activeStore.documentById(recovery.id) != null;
-      setState(() => _deleteRecovery = null);
+      final stillPresent = activeStore.documentById(id) != null;
+      setState(() => _unknownDeleteId = null);
       _showMutationResult(
         activeStore,
         stillPresent
-            ? (recovery.committed
-                  ? 'Dokumen muncul pada data terbaru. Periksa sebelum bertindak.'
-                  : 'Dokumen masih tersedia. Periksa sebelum mencoba hapus lagi.')
-            : (recovery.committed
-                  ? 'Metadata dokumen dihapus.'
-                  : 'Dokumen tidak ditemukan pada data terbaru.'),
+            ? 'Dokumen masih tersedia. Periksa sebelum mencoba hapus lagi.'
+            : 'Dokumen tidak ditemukan pada data terbaru.',
       );
     } finally {
       if (mounted && identical(store, activeStore)) {
@@ -856,7 +884,6 @@ class _DocumentFormSheet extends StatefulWidget {
     this.document,
     required this.store,
     required this.onLateResult,
-    required this.allowConnectedEditDelete,
     required this.revisionAtDraftOpen,
     required this.isOwnerActive,
   });
@@ -864,7 +891,6 @@ class _DocumentFormSheet extends StatefulWidget {
   final AppDocument? document;
   final JobTrailStore store;
   final ValueChanged<String> onLateResult;
-  final bool allowConnectedEditDelete;
   final int? revisionAtDraftOpen;
   final bool Function() isOwnerActive;
 
@@ -888,15 +914,17 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   AppDocument? _pendingCreate;
   bool _seenPendingCreate = false;
   bool _confirmingDiscard = false;
+  bool _accountRecovery = false;
   late final Listenable _draftChanges;
 
   JobTrailStore get store => widget.store;
   bool get _creating => widget.document == null;
   bool get _canSubmit =>
       _canSaveDocuments(store) &&
+      !store.hasUnreconciledDocumentMutation &&
       (_creating ||
           store.allowsLocalWrites ||
-          (widget.allowConnectedEditDelete &&
+          (store.isConnected &&
               (widget.revisionAtDraftOpen ?? 0) > 0 &&
               (store.documentRevision(widget.document!.id) ?? 0) > 0));
   bool get _lockFields => _saving || _committed || _pendingCreate != null;
@@ -908,6 +936,25 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       mounted &&
       widget.isOwnerActive() &&
       ModalRoute.of(context)?.isActive == true;
+  // The account-scoped Navigator can outlive Documents when authentication
+  // clears the snapshot. Only allow local modal recovery in that case;
+  // submitting or delivering feedback still requires the original owner.
+  bool get _authSnapshotLost =>
+      store.isConnected &&
+      !store.hasSnapshot &&
+      store.failure?.issue == RepositoryIssue.authentication;
+  bool get _recoveringAccount => _accountRecovery || _authSnapshotLost;
+  bool get _canManageCurrentSheet =>
+      _routeCurrent ||
+      (mounted &&
+          _recoveringAccount &&
+          ModalRoute.of(context)?.isCurrent == true);
+  bool get _canManageActiveSheet =>
+      _routeActive ||
+      (mounted &&
+          _recoveringAccount &&
+          ModalRoute.of(context)?.isActive == true);
+
   String get _successMessage => _creating
       ? 'Metadata dokumen ditambahkan.'
       : 'Metadata dokumen diperbarui.';
@@ -956,7 +1003,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   }
 
   Future<void> _requestClose() async {
-    if (_saving || _confirmingDiscard || !_routeCurrent) return;
+    if (_saving || _confirmingDiscard || !_canManageCurrentSheet) return;
     if (!_dirty) {
       Navigator.pop(context);
       return;
@@ -992,7 +1039,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       _confirmingDiscard = false;
     }
     if (!mounted) return;
-    if (discard == true && _routeCurrent && !_saving) {
+    if (discard == true && _canManageCurrentSheet && !_saving) {
       Navigator.pop(context);
     }
   }
@@ -1123,7 +1170,11 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                 child: FilledButton(
                   key: const ValueKey('document-form-save'),
                   onPressed:
-                      _saving || _committed || _needsReview || !_canSubmit
+                      _saving ||
+                          _committed ||
+                          _needsReview ||
+                          _recoveringAccount ||
+                          !_canSubmit
                       ? null
                       : _save,
                   child: Text(
@@ -1216,11 +1267,20 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       a.version == b.version &&
       a.notes == b.notes;
 
+  bool _confirmedDocumentVisible(String id) =>
+      store.documentById(id) != null &&
+      !(store.documentRecovery?.id == id &&
+          store.hasUnreconciledDocumentMutation);
+
   Future<void> _refreshSnapshot() async {
-    if (_saving || !_routeCurrent) return;
-    setState(() => _saving = true);
+    if (_saving || !_canManageCurrentSheet) return;
+    setState(() {
+      _accountRecovery |= _authSnapshotLost;
+      _saving = true;
+    });
     await store.refresh();
-    if (!_routeActive) return;
+    if (!_canManageActiveSheet) return;
+    _accountRecovery |= _authSnapshotLost;
     final ready = _canSaveDocuments(store);
     if (_pendingCreate != null && ready) {
       _seenPendingCreate |= store.documentById(_pendingCreate!.id) != null;
@@ -1233,10 +1293,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                       'belum dapat dimuat. Coba muat ulang.'
                 : store.failure?.issue.message ?? RepositoryIssue.busy.message)
           : _committed
-          ? (store.documentById(_committedId!) == null
-                ? 'Metadata sudah disimpan, tetapi dokumen tidak tersedia '
-                      'pada data terbaru.'
-                : 'Metadata sudah disimpan. Data terbaru telah dimuat.')
+          ? (_confirmedDocumentVisible(_committedId!)
+                ? 'Metadata sudah disimpan. Data terbaru telah dimuat.'
+                : _incompleteReceiptMessage(_committedId!))
           : _needsReview
           ? (_creating
                 ? 'Data terbaru telah dimuat. Catat draft ini sebelum menutup '
@@ -1251,17 +1310,26 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     });
     if (ready &&
         _committed &&
-        store.documentById(_committedId!) != null &&
-        _routeCurrent) {
+        _confirmedDocumentVisible(_committedId!) &&
+        _canManageCurrentSheet) {
+      // The original screen may have been destroyed and rebuilt. Do not
+      // deliver a result to it after recovering the account snapshot.
       if (!mounted) return;
-      Navigator.pop(context, _successMessage);
+      Navigator.pop(context, _accountRecovery ? null : _successMessage);
     }
   }
+
+  String _incompleteReceiptMessage(String id) => store.documentById(id) == null
+      ? 'Metadata sudah disimpan, tetapi dokumen tidak tersedia '
+            'pada data terbaru.'
+      : 'Metadata sudah disimpan di server, tetapi revisi terbaru '
+            'belum terlihat. Coba muat ulang.';
 
   Future<void> _save() async {
     if (_saving ||
         _committed ||
         _needsReview ||
+        _recoveringAccount ||
         !_routeCurrent ||
         !_canSubmit) {
       return;
@@ -1326,29 +1394,29 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       final message = !result.snapshotCurrent
           ? 'Metadata sudah disimpan di server, tetapi data terbaru '
                 'belum dapat dimuat. Muat ulang data, jangan simpan ulang.'
-          : activeStore.documentById(result.receipt.id) == null
-          ? 'Metadata sudah disimpan, tetapi dokumen tidak tersedia '
-                'pada data terbaru.'
+          : !_confirmedDocumentVisible(result.receipt.id)
+          ? _incompleteReceiptMessage(result.receipt.id)
           : successMessage;
-      if (!_routeActive) {
+      if (!_canManageActiveSheet) {
         onLateResult(message);
         return;
       }
       // A receipt proves the write committed; never submit this intent again.
       setState(() {
+        _accountRecovery |= _authSnapshotLost;
         _committed = true;
         _committedId = result.receipt.id;
         _pendingCreate = null;
         _saveError = message;
       });
       if (result.snapshotCurrent &&
-          store.documentById(result.receipt.id) != null &&
+          _confirmedDocumentVisible(result.receipt.id) &&
           _routeCurrent) {
         if (!mounted) return;
         Navigator.pop(context, _successMessage);
       }
     } on RepositoryFailure catch (error) {
-      if (!_routeActive) {
+      if (!_canManageActiveSheet) {
         if (error.issue != RepositoryIssue.authentication) {
           onLateResult(
             error.writeOutcomeUnknown
@@ -1360,6 +1428,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         return;
       }
       setState(() {
+        _accountRecovery |= _authSnapshotLost;
         if (error.writeOutcomeUnknown && _creating) {
           _pendingCreate = item;
           _seenPendingCreate |= store.documentById(item.id) != null;
@@ -1409,7 +1478,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         onLateResult(RepositoryIssue.unexpected.message);
       }
     } finally {
-      if (_routeActive) setState(() => _saving = false);
+      if (_canManageActiveSheet) setState(() => _saving = false);
     }
   }
 }
