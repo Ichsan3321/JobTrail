@@ -1347,6 +1347,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             children: [
               Tooltip(
                 message: 'Kembali',
+                // The tooltip is visual only: label the icon inside the button
+                // so Chrome announces the actionable control as "Kembali".
+                excludeFromSemantics: true,
                 child: OutlinedButton(
                   onPressed:
                       (_saving || (_submissionCommitted && !_safeExitAvailable))
@@ -1362,7 +1365,12 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Icon(Icons.arrow_back, color: _navy, size: 20),
+                  child: const Icon(
+                    Icons.arrow_back,
+                    color: _navy,
+                    size: 20,
+                    semanticLabel: 'Kembali',
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
