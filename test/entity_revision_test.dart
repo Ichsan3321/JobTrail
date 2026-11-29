@@ -33,9 +33,11 @@ void main() {
     'versioned snapshots require positive child revisions; legacy reads do not',
     () {
       final legacy = JobTrailWire.snapshot(wire());
+      expect(legacy.hasEntityRevisions, isFalse);
       expect(legacy.agendas.single.revision, isNull);
       expect(legacy.documents.single.revision, isNull);
       final current = JobTrailWire.snapshot(revisionWire());
+      expect(current.hasEntityRevisions, isTrue);
       expect(current.agendas.single.revision, 3);
       expect(current.documents.single.revision, 4);
       expect(current.applicationRevisions[appId], 7);
@@ -91,6 +93,81 @@ void main() {
       ),
     );
   });
+
+  test(
+    'a malformed or replayed agenda update receipt leaves outcome unknown',
+    () async {
+      final agenda = JobTrailWire.snapshot(revisionWire()).agendas.single;
+      for (final fields in [
+        {'revision': 3, 'replayed': false},
+        {'revision': 4, 'replayed': true},
+      ]) {
+        final repo = SupabaseJobTrailRepository(
+          (_, _) async => {'id': agendaId, ...fields},
+          isActive: () => true,
+        );
+        addTearDown(repo.dispose);
+        await expectLater(
+          repo.saveAgenda(agenda, SaveMode.update, expectedRevision: 3),
+          throwsA(
+            isA<RepositoryFailure>().having(
+              (failure) => failure.writeOutcomeUnknown,
+              'unknown',
+              true,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  for (final deleting in [false, true]) {
+    for (final sameSession in [true, false]) {
+      test('agenda receipt is retained only by its pinned session '
+          '(delete=$deleting, sameSession=$sameSession)', () async {
+        final agenda = JobTrailWire.snapshot(revisionWire()).agendas.single;
+        final reply = Completer<Object?>();
+        var active = true;
+        var dispatches = 0;
+        final repo = SupabaseJobTrailRepository(
+          (name, params) {
+            dispatches++;
+            expect(
+              name,
+              deleting ? 'jobtrail_delete_agenda' : 'jobtrail_save_agenda',
+            );
+            expect(params['p_id'], agendaId);
+            expect(params['p_expected_revision'], 3);
+            return reply.future;
+          },
+          isActive: () => active,
+          isSameSession: () => sameSession,
+        );
+        addTearDown(repo.dispose);
+        final mutation = deleting
+            ? repo.deleteAgenda(agendaId, 3)
+            : repo.saveAgenda(agenda, SaveMode.update, expectedRevision: 3);
+        expect(dispatches, 1);
+        active = false;
+        final expected = deleting
+            ? agendaId
+            : (id: agendaId, revision: 4, replayed: false);
+        final assertion = expectLater(
+          mutation,
+          sameSession
+              ? completion(expected)
+              : failsWith(RepositoryIssue.authentication),
+        );
+        reply.complete(
+          deleting
+              ? agendaId
+              : {'id': agendaId, 'revision': 4, 'replayed': false},
+        );
+        await assertion;
+        expect(dispatches, 1);
+      });
+    }
+  }
 
   test('save without a required revision fails locally and legacy create still works', () async {
     final document = JobTrailWire.snapshot(wire()).documents.single;

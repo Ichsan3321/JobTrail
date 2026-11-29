@@ -6,6 +6,8 @@ import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
 import 'add_agenda_sheet.dart';
+import 'agenda_action_gate.dart';
+import 'delete_agenda_dialog.dart';
 import 'schedule_agenda_card.dart';
 import 'schedule_format.dart';
 
@@ -55,6 +57,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// and only for the store (account session) that saved it.
   String? _revealId;
   JobTrailStore? _revealStore;
+  int? _revealMinRevision;
+  bool _revealEdited = false;
   int? _revealContext;
   int? _revealNavigationIntent;
 
@@ -113,6 +117,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _clearReveal() {
     _revealId = null;
     _revealStore = null;
+    _revealMinRevision = null;
+    _revealEdited = false;
     _revealContext = null;
     _revealNavigationIntent = null;
   }
@@ -181,6 +187,83 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _tryReveal();
   }
 
+  bool _canChangeAgenda(String id) =>
+      !_sheetOpen && _isActiveTab && AgendaActionGate.canChange(store, id);
+
+  /// "Ubah" (W13-024): the record and its revision are captured here, when
+  /// the user opens the intent, and handed to the sheet unchanged.
+  Future<void> _openEditSheet(String agendaId) async {
+    if (!_canChangeAgenda(agendaId)) return;
+    final owner = store;
+    final intentContext = _context;
+    final navigationIntent = widget.navigation.intentGeneration;
+    final agenda = owner.agendaById(agendaId);
+    if (agenda == null) return;
+    final revision = owner.agendaRevision(agendaId);
+    _clearReveal();
+    _sheetOpen = true;
+    final AgendaSaved? saved;
+    try {
+      saved = await showEditAgendaSheet(
+        context,
+        store: owner,
+        agenda: agenda,
+        expectedRevision: revision,
+      );
+    } finally {
+      _sheetOpen = false;
+    }
+    if (saved == null ||
+        !_ownsFeedback(owner, intentContext, navigationIntent)) {
+      return;
+    }
+    _revealId = saved.id;
+    _revealStore = owner;
+    _revealContext = intentContext;
+    _revealNavigationIntent = navigationIntent;
+    _revealEdited = true;
+    // Mock (null revisions) is synchronous, so the snapshot is already new.
+    _revealMinRevision =
+        saved.revision ?? (revision == null ? null : revision + 1);
+    _tryReveal();
+  }
+
+  /// "Hapus" (W13-024): revision captured before the dialog is shown.
+  Future<void> _deleteAgenda(String agendaId) async {
+    if (!_canChangeAgenda(agendaId)) return;
+    final owner = store;
+    final intentContext = _context;
+    final navigationIntent = widget.navigation.intentGeneration;
+    final agenda = owner.agendaById(agendaId);
+    if (agenda == null) return;
+    final revision = owner.agendaRevision(agendaId);
+    _sheetOpen = true;
+    final bool deleted;
+    try {
+      deleted = await showDeleteAgendaDialog(
+        context,
+        store: owner,
+        agenda: agenda,
+        expectedRevision: revision,
+      );
+    } finally {
+      _sheetOpen = false;
+    }
+    if (!mounted ||
+        !deleted ||
+        !_ownsFeedback(owner, intentContext, navigationIntent)) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          key: ValueKey('schedule-delete-result'),
+          content: Text('Agenda dihapus'),
+        ),
+      );
+  }
+
   /// Reveals [_revealId] once the snapshot contains it. A confirmed write
   /// whose reconciling read failed stays pending until a later read succeeds;
   /// a successful read without the ID (deleted elsewhere) drops it.
@@ -192,14 +275,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       return;
     }
     final agenda = store.agendaById(id);
+    final min = _revealMinRevision;
+    if (agenda != null && min != null && (agenda.revision ?? 0) < min) return;
+    final edited = _revealEdited;
     _clearReveal();
     if (agenda == null || store.applicationById(agenda.applicationId) == null) {
       return;
     }
-    _reveal(agenda);
+    _reveal(agenda, edited: edited);
   }
 
-  void _reveal(Agenda agenda) {
+  void _reveal(Agenda agenda, {required bool edited}) {
     final appFilter = widget.navigation.scheduleApplicationId;
     final messenger = ScaffoldMessenger.of(context);
     final date = _dateOf(agenda);
@@ -223,7 +309,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         SnackBar(
           key: const ValueKey('schedule-saved-snackbar'),
           content: Text(
-            'Agenda tersimpan: ${ScheduleFormat.shortDayMonth(date)}, '
+            '${edited ? 'Agenda diperbarui' : 'Agenda tersimpan'}: '
+            '${ScheduleFormat.shortDayMonth(date)}, '
             '${ScheduleFormat.timeWib(agenda.scheduledAt)} WIB',
           ),
         ),
@@ -296,6 +383,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         padding: const EdgeInsets.fromLTRB(0, 8, 0, AppSpacing.xl),
         children: [
           _inset(_titleRow()),
+          if (store.hasUnreconciledAgendaMutation)
+            _inset(
+              ListTile(
+                key: const ValueKey('schedule-action-recovery'),
+                title: const Text('Periksa hasil perubahan agenda'),
+                trailing: TextButton(
+                  onPressed: store.isRefreshing || store.isMutating
+                      ? null
+                      : store.refresh,
+                  child: const Text('Muat ulang'),
+                ),
+              ),
+            ),
           const SizedBox(height: AppSpacing.md),
           if (appFilter != null)
             // Related-application view (from S03 "Agenda Terkait").
@@ -908,6 +1008,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             agenda: agenda,
             application: store.applicationById(agenda.applicationId)!,
             onTap: () => widget.navigation.openDetail(agenda.applicationId),
+            onEdit: () => _openEditSheet(agenda.id),
+            onDelete: () => _deleteAgenda(agenda.id),
+            actionsAvailable: () => _canChangeAgenda(agenda.id),
+            availability: Listenable.merge([store, widget.navigation]),
+            actionsNote: AgendaActionGate.gatedNote,
             isPast: agenda.scheduledAt.isBefore(store.referenceInstantUtc),
           ),
           const SizedBox(height: 10),

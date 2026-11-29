@@ -30,6 +30,14 @@ typedef DocumentMutationRecovery = ({
   bool reconciled,
 });
 
+/// Session-owned evidence of an unresolved agenda update or deletion.
+typedef _AgendaMutationRecovery = ({
+  int expectedRevision,
+  bool deleting,
+  bool confirmed,
+  int? savedRevision,
+});
+
 /// Shared source for explicit mock mode and authenticated snapshots.
 /// Inject a clock for live mutation timestamps; demo defaults to its fixed anchor.
 class JobTrailStore extends ChangeNotifier {
@@ -102,6 +110,8 @@ class JobTrailStore extends ChangeNotifier {
   Completer<void>? _mutation;
   Future<void>? _refresh;
   DocumentMutationRecovery? _documentRecovery;
+  bool _hasEntityRevisions = false;
+  final _agendaRecovery = <String, _AgendaMutationRecovery>{};
 
   bool get isConnected => _repository != null;
   bool get allowsLocalWrites => !isConnected && !_disposed;
@@ -118,6 +128,10 @@ class JobTrailStore extends ChangeNotifier {
       !isMutating &&
       !isRefreshing &&
       (_phase == StorePhase.ready || _phase == StorePhase.empty);
+
+  bool get hasCurrentAgendaSnapshot => canWriteRemote && _hasEntityRevisions;
+  bool get hasUnreconciledAgendaMutation => _agendaRecovery.isNotEmpty;
+  bool agendaMutationPending(String id) => _agendaRecovery.containsKey(id);
 
   bool get canAddApplication => allowsLocalWrites || canWriteRemote;
 
@@ -211,6 +225,8 @@ class JobTrailStore extends ChangeNotifier {
         ..addAll(snapshot.applicationRevisions);
       _referenceDate = snapshot.referenceDate;
       _serverInstant = snapshot.referenceInstantUtc;
+      _hasEntityRevisions = snapshot.hasEntityRevisions;
+      _reconcileAgendaMutations();
       _weeklyGoal = WeeklyGoal(target: 8, weekStart: _weekStart(referenceDate));
       _phase = _applications.isEmpty && _agendas.isEmpty && _documents.isEmpty
           ? StorePhase.empty
@@ -308,14 +324,95 @@ class JobTrailStore extends ChangeNotifier {
     Agenda item,
     SaveMode mode, {
     int? expectedRevision,
-  }) => _mutate(
-    (repo) => repo.saveAgenda(item, mode, expectedRevision: expectedRevision),
-  );
+  }) {
+    if (mode == SaveMode.create) {
+      return _mutate(
+        (repo) =>
+            repo.saveAgenda(item, mode, expectedRevision: expectedRevision),
+      );
+    }
+    return _mutateAgenda(
+      item.id,
+      expectedRevision,
+      deleting: false,
+      operation: (repo) =>
+          repo.saveAgenda(item, mode, expectedRevision: expectedRevision),
+      revisionOf: (receipt) => receipt.revision,
+    );
+  }
 
   Future<CommittedMutation<String>> deleteAgendaRemote(
     String id,
     int expectedRevision,
-  ) => _mutate((repo) => repo.deleteAgenda(id, expectedRevision));
+  ) => _mutateAgenda(
+    id,
+    expectedRevision,
+    deleting: true,
+    operation: (repo) => repo.deleteAgenda(id, expectedRevision),
+    revisionOf: (_) => null,
+  );
+
+  Future<CommittedMutation<T>> _mutateAgenda<T>(
+    String id,
+    int? expectedRevision, {
+    required bool deleting,
+    required Future<T> Function(JobTrailRepository) operation,
+    required int? Function(T) revisionOf,
+  }) async {
+    if (expectedRevision == null || expectedRevision <= 0) {
+      throw const RepositoryFailure(RepositoryIssue.validation);
+    }
+    if (!hasCurrentAgendaSnapshot ||
+        (agendaRevision(id) ?? 0) <= 0 ||
+        agendaMutationPending(id)) {
+      throw const RepositoryFailure(RepositoryIssue.busy);
+    }
+    return _mutate(
+      (repo) async {
+        try {
+          return await operation(repo);
+        } on RepositoryFailure catch (failure) {
+          if (!_disposed && failure.writeOutcomeUnknown) {
+            _agendaRecovery[id] = (
+              expectedRevision: expectedRevision,
+              deleting: deleting,
+              confirmed: false,
+              savedRevision: null,
+            );
+          }
+          rethrow;
+        }
+      },
+      onCommitted: (receipt, current) {
+        _agendaRecovery[id] = (
+          expectedRevision: expectedRevision,
+          deleting: deleting,
+          confirmed: true,
+          savedRevision: revisionOf(receipt),
+        );
+        if (current) _reconcileAgendaMutations();
+      },
+    );
+  }
+
+  void _reconcileAgendaMutations() {
+    if (!_hasEntityRevisions) return;
+    _agendaRecovery.removeWhere((id, recovery) {
+      final current = agendaById(id);
+      // A versioned snapshot is authoritative. An older revision or a row
+      // whose parent is absent cannot resolve the intent.
+      if (current != null &&
+          ((current.revision ?? 0) < recovery.expectedRevision ||
+              applicationById(current.applicationId) == null)) {
+        return false;
+      }
+      if (!recovery.confirmed) return true;
+      if (recovery.deleting) return current == null;
+      final savedRevision =
+          recovery.savedRevision ?? recovery.expectedRevision + 1;
+      return (current?.revision ?? 0) >= savedRevision;
+    });
+  }
 
   Future<CommittedMutation<DocumentReceipt>> saveDocumentRemote(
     AppDocument item,
@@ -403,6 +500,7 @@ class JobTrailStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _documentRecovery = null;
+    _agendaRecovery.clear();
     _repository?.dispose();
     if (isConnected) _clearSnapshot();
     super.dispose();
@@ -415,6 +513,7 @@ class JobTrailStore extends ChangeNotifier {
     _history.clear();
     _revisions.clear();
     _serverInstant = null;
+    _hasEntityRevisions = false;
   }
 
   /// Current injected reference instant, normalized to UTC.

@@ -68,18 +68,21 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
     final boundSession = _auth.currentSession;
     final sessionId = _sessionId(boundSession);
     final abort = Completer<void>();
-    sdk.Session? activeSession() {
+    sdk.Session? ownedSession() {
       final current = _auth.currentSession;
       if (_disposed ||
-          _busy ||
           current == null ||
-          current.isExpired ||
           current.user.id != userId ||
           sessionId == null ||
           _sessionId(current) != sessionId) {
         return null;
       }
       return current;
+    }
+
+    sdk.Session? activeSession() {
+      final current = ownedSession();
+      return _busy || current == null || current.isExpired ? null : current;
     }
 
     return SupabaseJobTrailRepository(
@@ -114,6 +117,7 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
         }
       },
       isActive: () => activeSession() != null,
+      isSameSession: () => ownedSession() != null,
       onDispose: abort.complete,
     );
   }
