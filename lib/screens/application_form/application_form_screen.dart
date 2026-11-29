@@ -445,7 +445,10 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       }
       _completeNavigation(id);
     } on RepositoryFailure catch (error) {
-      if (!_routeCurrent) return;
+      // A covering route suppresses feedback, but the mounted form still owns
+      // the mutation outcome and must retain its recovery state.
+      if (!mounted) return;
+      final String message;
       if (widget.store.isConnected && _isEditing) {
         if (error.writeOutcomeUnknown ||
             error.issue == RepositoryIssue.revisionConflict ||
@@ -456,12 +459,10 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             _editOutcomeUnknown = error.writeOutcomeUnknown;
           });
         }
-        _showError(
-          error.writeOutcomeUnknown
-              ? 'Hasil edit belum pasti. Draft tetap aman. '
-                    'Tekan Periksa server sebelum mencoba lagi.'
-              : error.issue.message,
-        );
+        message = error.writeOutcomeUnknown
+            ? 'Hasil edit belum pasti. Draft tetap aman. '
+                  'Tekan Periksa server sebelum mencoba lagi.'
+            : error.issue.message;
       } else {
         if (widget.store.isConnected) {
           if (error.writeOutcomeUnknown) {
@@ -470,13 +471,12 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             _createIntent = null;
           }
         }
-        _showError(
-          error.writeOutcomeUnknown
-              ? 'Hasil simpan belum pasti. Draft dan ID dipertahankan. '
-                    'Tekan Coba lagi saat koneksi pulih.'
-              : error.issue.message,
-        );
+        message = error.writeOutcomeUnknown
+            ? 'Hasil simpan belum pasti. Draft dan ID dipertahankan. '
+                  'Tekan Coba lagi saat koneksi pulih.'
+            : error.issue.message;
       }
+      if (_routeCurrent) _showError(message);
     } on ArgumentError catch (error) {
       if (_routeCurrent) {
         _showError(error.message?.toString() ?? error.toString());
@@ -486,23 +486,23 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         _showError(error.message);
       }
     } catch (_) {
-      if (!_routeCurrent) return;
+      if (!mounted) return;
+      final String message;
       if (widget.store.isConnected && _isEditing) {
         setState(() {
           _editNeedsReview = true;
           _editOutcomeUnknown = true;
         });
-        _showError(
-          'Hasil edit belum pasti. Periksa server sebelum mencoba lagi.',
-        );
+        message =
+            'Hasil edit belum pasti. Periksa server sebelum mencoba lagi.';
       } else if (widget.store.isConnected) {
         _createOutcomeUnknown = true;
-        _showError(
-          'Status penyimpanan belum pasti. Coba lagi dengan ID yang sama.',
-        );
+        message =
+            'Status penyimpanan belum pasti. Coba lagi dengan ID yang sama.';
       } else {
-        _showError('Gagal menyimpan lamaran. Silakan coba lagi.');
+        message = 'Gagal menyimpan lamaran. Silakan coba lagi.';
       }
+      if (_routeCurrent) _showError(message);
     } finally {
       if (mounted && !_allowPop) setState(() => _saving = false);
     }
@@ -516,6 +516,14 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         revision >= _committedEditRevision!;
   }
 
+  bool get _hasCurrentSnapshot {
+    final store = widget.store;
+    return store.hasSnapshot &&
+        !store.isRefreshing &&
+        !store.isMutating &&
+        (store.phase == StorePhase.ready || store.phase == StorePhase.empty);
+  }
+
   Future<void> _reloadCommittedWrite() async {
     final id = _committedCreateId ?? _committedEditId;
     if (id == null || _saving || _allowPop) return;
@@ -523,8 +531,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     try {
       await widget.store.refresh();
       if (!_routeCurrent) return;
-      if (widget.store.phase != StorePhase.error &&
-          widget.store.applicationById(id) == null) {
+      if (_hasCurrentSnapshot && widget.store.applicationById(id) == null) {
         setState(() => _confirmedRecordMissing = true);
         _showError(
           'ID lamaran tidak ditemukan setelah refresh. '
@@ -533,7 +540,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         return;
       }
       final isReady =
-          widget.store.phase != StorePhase.error &&
+          _hasCurrentSnapshot &&
           (_committedEditId != null
               ? _editReceiptVisible(id)
               : widget.store.applicationById(id) != null);
@@ -688,6 +695,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     setState(() {
       _submissionCommitted = true;
       _pendingNavigationId = id;
+      _confirmedRecordMissing = false;
       _allowPop = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -705,15 +713,24 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   void _finishNavigation(String id) {
     if (!_routeCurrent || !_submissionCommitted) return;
-    if (widget.store.isConnected && widget.store.applicationById(id) == null) {
+    final store = widget.store;
+    final current = _hasCurrentSnapshot;
+    final missing = current && store.applicationById(id) == null;
+    if (store.isConnected &&
+        (!current ||
+            missing ||
+            (_committedEditId != null && !_editReceiptVisible(id)))) {
       setState(() {
         _allowPop = false;
+        _saving = false;
         _pendingNavigationId = null;
-        _confirmedRecordMissing = true;
+        _confirmedRecordMissing = missing;
       });
       _showError(
-        'ID lamaran tidak ditemukan. Kembali tanpa konfirmasi '
-        'atau tekan Muat ulang.',
+        missing
+            ? 'ID lamaran tidak ditemukan. Kembali tanpa konfirmasi '
+                  'atau tekan Muat ulang.'
+            : 'Data server belum terbarui. Tekan Muat ulang sebelum kembali.',
       );
       return;
     }

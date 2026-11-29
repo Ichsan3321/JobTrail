@@ -58,6 +58,7 @@ Future<AppNavigation> _open(
   WidgetTester tester,
   JobTrailStore store, {
   String? editId,
+  ValueChanged<String?>? onFormExit,
 }) async {
   tester.view.physicalSize = const Size(393, 852);
   tester.view.devicePixelRatio = 1;
@@ -75,15 +76,18 @@ Future<AppNavigation> _open(
       home: Scaffold(
         body: Center(
           child: TextButton(
-            onPressed: () => nav.navigatorKey.currentState!.push<String>(
-              MaterialPageRoute<String>(
-                builder: (_) => ApplicationFormScreen(
-                  store: store,
-                  navigation: nav,
-                  applicationId: editId,
+            onPressed: () async {
+              final result = await nav.navigatorKey.currentState!.push<String>(
+                MaterialPageRoute<String>(
+                  builder: (_) => ApplicationFormScreen(
+                    store: store,
+                    navigation: nav,
+                    applicationId: editId,
+                  ),
                 ),
-              ),
-            ),
+              );
+              onFormExit?.call(result);
+            },
             child: const Text('Open form'),
           ),
         ),
@@ -323,4 +327,207 @@ void main() {
     expect(identical(attempts[1].draft, attempts[0].draft), isTrue);
     expect(find.byKey(const ValueKey('S04')), findsNothing);
   });
+
+  for (final (label, failure) in [
+    (
+      'unknown outcome',
+      const RepositoryFailure(
+        RepositoryIssue.network,
+        writeOutcomeUnknown: true,
+      ),
+    ),
+    (
+      'revision conflict',
+      const RepositoryFailure(RepositoryIssue.revisionConflict),
+    ),
+    ('unexpected failure', Exception('response lost')),
+  ]) {
+    testWidgets(
+      'covered edit retains draft and requires server review after $label',
+      (tester) async {
+        final server = _application();
+        final response = Completer<ApplicationReceipt>();
+        final writes = <(String, int, ApplicationDraft)>[];
+        final exits = <String?>[];
+        final repo = _EditRepo(
+          () => _snapshot(application: server, revision: 4),
+        );
+        repo.edit = (id, revision, draft) {
+          writes.add((id, revision, draft));
+          return response.future;
+        };
+        final store = JobTrailStore.connected(repo);
+        await store.refresh();
+        final nav = await _open(
+          tester,
+          store,
+          editId: _id,
+          onFormExit: exits.add,
+        );
+        final fields = find.byType(TextFormField);
+        final values = [
+          'Edited company',
+          'Edited position',
+          'Surabaya',
+          '5000000',
+          'Draft notes',
+        ];
+        for (final (index, value) in values.indexed) {
+          final field = fields.at(index);
+          await tester.ensureVisible(field);
+          await tester.enterText(field, value);
+        }
+        await tester.tap(find.text('Simpan Perubahan'));
+        await tester.pump();
+        expect(writes, hasLength(1));
+        final (id, expected, draft) = writes.single;
+        expect((id, expected), (_id, 4));
+        expect(
+          (
+            draft.company,
+            draft.position,
+            draft.location,
+            draft.salary,
+            draft.notes,
+          ),
+          (
+            'Edited company',
+            'Edited position',
+            'Surabaya',
+            5000000,
+            'Draft notes',
+          ),
+        );
+
+        _cover(nav);
+        await tester.pumpAndSettle();
+        response.completeError(failure);
+        await tester.pumpAndSettle();
+        final readsAfterWrite = failure is RepositoryFailure ? 2 : 1;
+        expect(repo.reads, readsAfterWrite);
+        expect(find.text('Foreign route'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(exits, isEmpty);
+        nav.navigatorKey.currentState!.pop();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Menyimpan...'), findsNothing);
+        expect(find.text('Simpan Perubahan'), findsNothing);
+        expect(find.text('Periksa server'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(
+          tester
+              .widgetList<TextFormField>(fields)
+              .map((field) => field.controller!.text),
+          values,
+        );
+        expect(writes, hasLength(1));
+
+        repo.read = () =>
+            throw const RepositoryFailure(RepositoryIssue.network);
+        await tester.tap(find.text('Periksa server'));
+        await tester.pumpAndSettle();
+        expect(repo.reads, readsAfterWrite + 1);
+        expect(writes, hasLength(1));
+        expect(find.text('Periksa server'), findsOneWidget);
+        expect(find.text('Simpan Perubahan'), findsNothing);
+
+        repo.read = () => _snapshot(application: server, revision: 4);
+        await tester.tap(find.text('Periksa server'));
+        await tester.pumpAndSettle();
+        expect(repo.reads, readsAfterWrite + 2);
+        expect(writes, hasLength(1));
+        expect(store.applicationRevision(_id), 4);
+        expect(find.text('Simpan Perubahan'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<TextFormField>(fields)
+              .map((field) => field.controller!.text),
+          values,
+        );
+        expect(exits, isEmpty);
+      },
+    );
+  }
+
+  for (final (invalidateRead, restoreRecord) in [
+    (false, false),
+    (false, true),
+    (true, true),
+  ]) {
+    testWidgets(
+      'deferred create requires a current saved ID (failed read=$invalidateRead, restore=$restoreRecord)',
+      (tester) async {
+        Application? server;
+        final response = Completer<ApplicationCreateReceipt>();
+        final writes = <(String, ApplicationDraft)>[];
+        final exits = <String?>[];
+        final repo = FakeJobTrailRepository(
+          () => _snapshot(application: server),
+        );
+        repo.create = (id, draft) {
+          writes.add((id, draft));
+          return response.future;
+        };
+        final store = JobTrailStore.connected(repo);
+        await store.refresh();
+        await _open(tester, store, onFormExit: exits.add);
+        await _fillCreate(tester);
+        await tester.tap(find.text('Simpan Lamaran'));
+        await tester.pump();
+        final (savedId, draft) = writes.single;
+        final saved = Application.fromDraft(savedId, draft);
+        server = saved;
+        response.complete((id: savedId, revision: 1, replayed: false));
+        // Deliver the receipt before the next frame runs deferred navigation.
+        await tester.idle();
+        expect(repo.reads, 2);
+        expect(store.applicationById(savedId), same(saved));
+
+        if (invalidateRead) {
+          repo.read = () =>
+              throw const RepositoryFailure(RepositoryIssue.network);
+        } else {
+          server = null;
+        }
+        await store.refresh();
+        expect(repo.reads, 3);
+        expect(
+          store.applicationById(savedId),
+          invalidateRead ? same(saved) : isNull,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('S04')), findsOneWidget);
+        expect(find.text('Menyimpan...'), findsNothing);
+        expect(
+          tester
+              .widget<PopScope>(
+                find.byWidgetPredicate((widget) => widget is PopScope).first,
+              )
+              .canPop,
+          isFalse,
+        );
+        expect(find.text('Muat ulang'), findsOneWidget);
+        expect(writes, hasLength(1));
+        expect(exits, isEmpty);
+
+        repo.read = () => _snapshot(application: server);
+        server = restoreRecord ? saved : null;
+        await tester.tap(find.text('Muat ulang'));
+        await tester.pumpAndSettle();
+        expect(repo.reads, 4);
+        if (!restoreRecord) {
+          expect(exits, isEmpty);
+          await tester.tap(find.text('Batal'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Kembali tanpa konfirmasi'));
+          await tester.pumpAndSettle();
+        }
+        expect(exits, [restoreRecord ? savedId : null]);
+        expect(writes, hasLength(1));
+        expect(find.byKey(const ValueKey('S04')), findsNothing);
+        expect(find.text('Open form'), findsOneWidget);
+      },
+    );
+  }
 }
