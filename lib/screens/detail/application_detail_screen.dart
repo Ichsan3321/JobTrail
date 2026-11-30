@@ -98,9 +98,12 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
           child: Column(
             children: [
               _DetailHeader(
-                onEdit: application == null || !store.allowsLocalWrites
-                    ? null
-                    : () => widget.navigation.openEdit(applicationId),
+                showEdit: application != null,
+                onEdit:
+                    !_actionInProgress &&
+                        store.canEditApplication(applicationId)
+                    ? () => widget.navigation.openEdit(applicationId)
+                    : null,
               ),
               if (store.phase == StorePhase.error)
                 Padding(
@@ -416,8 +419,9 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
 }
 
 class _DetailHeader extends StatelessWidget {
-  const _DetailHeader({required this.onEdit});
+  const _DetailHeader({required this.showEdit, required this.onEdit});
 
+  final bool showEdit;
   final VoidCallback? onEdit;
 
   @override
@@ -431,7 +435,7 @@ class _DetailHeader extends StatelessWidget {
           const Expanded(
             child: Text('Detail Lamaran', style: AppTypography.section),
           ),
-          if (onEdit != null) ...[
+          if (showEdit) ...[
             const SizedBox(width: AppSpacing.xs),
             if (constraints.maxWidth >= 540 &&
                 MediaQuery.textScalerOf(context).scale(14) <= 18)
@@ -444,8 +448,10 @@ class _DetailHeader extends StatelessWidget {
               IconButton.outlined(
                 tooltip: 'Edit Lamaran',
                 style: _iconStyle.copyWith(
-                  foregroundColor: const WidgetStatePropertyAll(
-                    AppColors.primary,
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.disabled)
+                        ? Theme.of(context).disabledColor
+                        : AppColors.primary,
                   ),
                 ),
                 onPressed: onEdit,

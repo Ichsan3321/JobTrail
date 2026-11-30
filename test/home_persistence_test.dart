@@ -128,9 +128,13 @@ void main() {
     expect(find.text('100,0%'), findsOneWidget);
     expect(find.text('+9 mgg ini'), findsOneWidget);
     final add = tester.widget<FloatingActionButton>(key('home-add'));
-    expect(add.onPressed, isNull);
+    expect(add.onPressed, isNotNull);
     await tester.tap(key('home-add'));
     await tester.pumpAndSettle();
+    expect(key('S04'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(key('S04'), findsNothing);
     expect(find.byType(AppShell), findsOneWidget);
     expect(repo.reads, 1);
   });

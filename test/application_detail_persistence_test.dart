@@ -663,8 +663,13 @@ void main() {
     final store = JobTrailStore.connected(_DetailRepository(_snapshot));
     final navigation = await _openConnected(tester, store);
     expect(find.textContaining('Synthetic link'), findsOneWidget);
-    expect(find.text('Edit Lamaran'), findsNothing);
-    expect(find.byTooltip('Edit Lamaran'), findsNothing);
+    final edit = tester.widget<OutlinedButton>(
+      find.ancestor(
+        of: find.text('Edit Lamaran'),
+        matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+      ),
+    );
+    expect(edit.onPressed, isNotNull);
     expect(find.text('Tambah Agenda'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('detail-document-$documentId')));

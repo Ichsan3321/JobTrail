@@ -20,12 +20,16 @@ class AuthSessionController extends ChangeNotifier {
   final SessionAuthProvider provider;
   late final StreamSubscription<AuthSession> _subscription;
   AuthSession _state = const AuthSession.loading();
+  AuthSession? _account;
+  int _accountGeneration = 0;
   Timer? _expiry;
   int _generation = 0;
   bool _disposed = false;
   bool _leaving = false;
 
   AuthSession get state => _state;
+  AuthSession? get account => _account;
+  int get accountGeneration => _accountGeneration;
 
   AuthIssue _issue(Object error) => switch (error) {
     AuthIssue issue => issue,
@@ -39,16 +43,30 @@ class AuthSessionController extends ChangeNotifier {
     _expiry?.cancel();
     final expiresAt = next.expiresAt;
     if (expiresAt != null) {
+      final expired = AuthSession.error(
+        AuthIssue.expired,
+        retryIdentity: next.identity,
+      );
       final remaining = expiresAt.difference(DateTime.now());
       if (remaining <= Duration.zero) {
-        next = const AuthSession.error(AuthIssue.expired);
+        next = expired;
       } else {
         _expiry = Timer(remaining, () {
           if (generation == _generation) {
-            _apply(const AuthSession.error(AuthIssue.expired));
+            _apply(expired);
           }
         });
       }
+    }
+    if (next.phase == AuthPhase.authenticated) {
+      if (_account?.userId != next.userId ||
+          _account?.sessionId != next.sessionId) {
+        _accountGeneration++;
+      }
+      _account = next;
+    } else if (next.retryIdentity == null ||
+        _account?.identity != next.retryIdentity) {
+      _account = null;
     }
     _state = next;
     notifyListeners();
@@ -56,7 +74,8 @@ class AuthSessionController extends ChangeNotifier {
 
   Future<void> restore() async {
     if (_leaving || _disposed) return;
-    _apply(const AuthSession.loading());
+    final retryIdentity = _state.retryIdentity;
+    _apply(AuthSession.loading(retryIdentity: retryIdentity));
     final generation = _generation;
     try {
       final state = await provider.readSession().timeout(
@@ -64,7 +83,15 @@ class AuthSessionController extends ChangeNotifier {
       );
       if (generation == _generation) _apply(state);
     } catch (error) {
-      if (generation == _generation) _apply(AuthSession.error(_issue(error)));
+      if (generation == _generation) {
+        final issue = _issue(error);
+        _apply(
+          AuthSession.error(
+            issue,
+            retryIdentity: issue == AuthIssue.network ? retryIdentity : null,
+          ),
+        );
+      }
     }
   }
 

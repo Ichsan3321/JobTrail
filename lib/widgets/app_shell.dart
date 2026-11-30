@@ -42,6 +42,7 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
+    key: navigation.shellKey,
     listenable: navigation,
     builder: (context, _) => Scaffold(
       body: SafeArea(
@@ -96,25 +97,38 @@ class _SnapshotError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
-    builder: (context, _) => store.phase != StorePhase.error
-        ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text('Snapshot terakhir. ${_failureMessage(store)}'),
+    builder: (context, _) {
+      if (store.phase != StorePhase.error) return const SizedBox.shrink();
+      final message = 'Snapshot terakhir. ${_failureMessage(store)}';
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Semantics(
+                liveRegion: true,
+                child: Tooltip(
+                  message: message,
+                  excludeFromSemantics: true,
+                  child: Text(
+                    message,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                TextButton(
-                  onPressed: store.isRefreshing ? null : store.refresh,
-                  child: const Text('Coba lagi'),
-                ),
-              ],
+              ),
             ),
-          ),
+            Flexible(
+              child: TextButton(
+                onPressed: store.isRefreshing ? null : store.refresh,
+                child: const Text('Coba lagi'),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 

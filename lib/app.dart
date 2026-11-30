@@ -92,7 +92,7 @@ class _JobTrailAppState extends State<JobTrailApp> {
 }
 
 class _AppFrame extends StatelessWidget {
-  const _AppFrame({this.navigatorKey, required this.home});
+  const _AppFrame({super.key, this.navigatorKey, required this.home});
 
   final GlobalKey<NavigatorState>? navigatorKey;
   final Widget home;
@@ -151,83 +151,88 @@ class _SessionAppState extends State<_SessionApp> {
     listenable: _controller,
     builder: (context, _) {
       final state = _controller.state;
-      if (!_splash && state.phase == AuthPhase.authenticated) {
+      final authHome = Builder(
+        builder: (context) {
+          final content = _splash
+              ? CinematicSplash(
+                  key: const ValueKey('auth-startup-splash'),
+                  onComplete: () {
+                    if (mounted) setState(() => _splash = false);
+                  },
+                )
+              : switch (state.phase) {
+                  AuthPhase.loading => const Scaffold(
+                    body: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: 'Memeriksa sesi',
+                      ),
+                    ),
+                  ),
+                  AuthPhase.error => _AccountMessage(
+                    title: 'Pemeriksaan sesi gagal.',
+                    message: state.issue!.message,
+                    actions: [
+                      FilledButton(
+                        onPressed: _controller.restore,
+                        child: const Text('Coba lagi'),
+                      ),
+                      TextButton(
+                        onPressed: _controller.signOut,
+                        child: const Text('Keluar'),
+                      ),
+                    ],
+                  ),
+                  _ => AuthScreen(
+                    key: ValueKey((state.phase, state.userId, state.issue)),
+                    provider: widget.provider,
+                    onEnter: () {},
+                    initialIssue: state.issue,
+                    cancelRecovery: state.phase == AuthPhase.recovery
+                        ? _controller.signOut
+                        : null,
+                  ),
+                };
+          return AnimatedSwitcher(
+            duration:
+                MediaQuery.disableAnimationsOf(context) ||
+                    state.phase == AuthPhase.error
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            child: content,
+          );
+        },
+      );
+      final account = _controller.account;
+      if (!_splash && account != null) {
         return _AccountScope(
-          key: ValueKey(state.userId),
-          session: state,
+          key: ValueKey(_controller.accountGeneration),
+          session: account,
+          recoveryHome: state.phase == AuthPhase.authenticated
+              ? null
+              : authHome,
           signOut: _controller.signOut,
           builder: widget.accountHomeBuilder,
           repositoryFactory: widget.repositoryFactory,
         );
       }
-      return _AppFrame(
-        home: Builder(
-          builder: (context) {
-            final content = _splash
-                ? CinematicSplash(
-                    key: const ValueKey('auth-startup-splash'),
-                    onComplete: () {
-                      if (mounted) setState(() => _splash = false);
-                    },
-                  )
-                : switch (state.phase) {
-                    AuthPhase.loading => const Scaffold(
-                      body: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: 'Memeriksa sesi',
-                        ),
-                      ),
-                    ),
-                    AuthPhase.error => _AccountMessage(
-                      title: 'Pemeriksaan sesi gagal.',
-                      message: state.issue!.message,
-                      actions: [
-                        FilledButton(
-                          onPressed: _controller.restore,
-                          child: const Text('Coba lagi'),
-                        ),
-                        TextButton(
-                          onPressed: _controller.signOut,
-                          child: const Text('Keluar'),
-                        ),
-                      ],
-                    ),
-                    _ => AuthScreen(
-                      key: ValueKey((state.phase, state.userId, state.issue)),
-                      provider: widget.provider,
-                      onEnter: () {},
-                      initialIssue: state.issue,
-                      cancelRecovery: state.phase == AuthPhase.recovery
-                          ? _controller.signOut
-                          : null,
-                    ),
-                  };
-            return AnimatedSwitcher(
-              duration:
-                  MediaQuery.disableAnimationsOf(context) ||
-                      state.phase == AuthPhase.error
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              child: content,
-            );
-          },
-        ),
-      );
+      return _AppFrame(home: authHome);
     },
   );
 }
 
-/// The whole protected Navigator, including popup routes, belongs to one user.
+/// The store belongs to one session. Protected routes are removed during retry.
 class _AccountScope extends StatefulWidget {
   const _AccountScope({
     super.key,
     required this.session,
+    required this.recoveryHome,
     required this.signOut,
     this.builder,
     this.repositoryFactory,
   });
 
   final AuthSession session;
+  final Widget? recoveryHome;
   String get userId => session.userId!;
   final VoidCallback signOut;
   final AccountHomeBuilder? builder;
@@ -250,10 +255,24 @@ class _AccountScopeState extends State<_AccountScope> {
             clock: DateTime.now,
           )
         : JobTrailStore.connected(factory(widget.userId));
-    if (_store.isConnected) unawaited(_store.refresh());
+    if (widget.recoveryHome != null) {
+      _store.suspendSession();
+    } else if (_store.isConnected) {
+      unawaited(_store.refresh());
+    }
   }
 
   late final _navigation = AppNavigation(_store);
+
+  @override
+  void didUpdateWidget(covariant _AccountScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.recoveryHome == null && widget.recoveryHome != null) {
+      _store.suspendSession();
+    } else if (oldWidget.recoveryHome != null && widget.recoveryHome == null) {
+      unawaited(_store.resumeSession());
+    }
+  }
 
   @override
   void dispose() {
@@ -263,31 +282,40 @@ class _AccountScopeState extends State<_AccountScope> {
   }
 
   @override
-  Widget build(BuildContext context) => _AppFrame(
-    navigatorKey: _navigation.navigatorKey,
-    home: Builder(
-      builder: (context) =>
-          widget.builder?.call(
-            context,
-            widget.userId,
-            _store,
-            _navigation,
-            widget.signOut,
-          ) ??
-          (_store.isConnected
-              ? _connectedHome()
-              : _AccountMessage(
-                  title: 'Akun terhubung',
-                  message: 'Penyimpanan JobTrail sedang disiapkan. Lamaran, jadwal, dan dokumen belum tersedia untuk akun ini.',
-                  actions: [
-                    OutlinedButton(
-                      onPressed: widget.signOut,
-                      child: const Text('Keluar'),
-                    ),
-                  ],
-                )),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final recoveryHome = widget.recoveryHome;
+    if (recoveryHome != null) {
+      return _AppFrame(
+        key: const ValueKey('account-session-recovery'),
+        home: recoveryHome,
+      );
+    }
+    return _AppFrame(
+      navigatorKey: _navigation.navigatorKey,
+      home: Builder(
+        builder: (context) =>
+            widget.builder?.call(
+              context,
+              widget.userId,
+              _store,
+              _navigation,
+              widget.signOut,
+            ) ??
+            (_store.isConnected
+                ? _connectedHome()
+                : _AccountMessage(
+                    title: 'Akun terhubung',
+                    message: 'Penyimpanan JobTrail sedang disiapkan. Lamaran, jadwal, dan dokumen belum tersedia untuk akun ini.',
+                    actions: [
+                      OutlinedButton(
+                        onPressed: widget.signOut,
+                        child: const Text('Keluar'),
+                      ),
+                    ],
+                  )),
+      ),
+    );
+  }
 
   Widget _connectedHome() => ListenableBuilder(
     listenable: _store,

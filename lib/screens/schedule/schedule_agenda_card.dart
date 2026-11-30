@@ -13,17 +13,31 @@ import 'schedule_format.dart';
 /// The Agenda model has no title/duration/mode/reminder yet, so: title falls
 /// back to [AgendaType.label], duration and reminder rows are hidden, and the
 /// location row uses the default video icon. No values are invented.
+///
+/// The trailing ⋮ menu (W13-024) offers "Ubah" and "Hapus". An action whose
+/// readiness is read again while the menu is open, including its semantics.
 class ScheduleAgendaCard extends StatelessWidget {
   const ScheduleAgendaCard({
     super.key,
     required this.agenda,
     required this.application,
     required this.onTap,
+    required this.onEdit,
+    required this.onDelete,
+    required this.actionsAvailable,
+    required this.availability,
+    required this.actionsNote,
     this.isPast = false,
   });
   final Agenda agenda;
   final Application application;
   final VoidCallback onTap;
+
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final bool Function() actionsAvailable;
+  final Listenable availability;
+  final String actionsNote;
 
   /// Elapsed agendas are shown dimmed, not hidden.
   final bool isPast;
@@ -87,7 +101,8 @@ class ScheduleAgendaCard extends StatelessWidget {
               key: ValueKey('agenda-${agenda.id}'),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                // Right/top inset is smaller: the 44 px ⋮ target sits there.
+                padding: const EdgeInsets.fromLTRB(16, 6, 4, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -132,14 +147,10 @@ class ScheduleAgendaCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const Icon(
-                          Icons.chevron_right,
-                          size: 18,
-                          color: AppColors.navy,
-                        ),
+                        _menu(),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: 2),
                     // Model has no agenda title yet: fall back to type label.
                     Text(
                       agenda.type.label,
@@ -192,4 +203,109 @@ class ScheduleAgendaCard extends StatelessWidget {
       child: card,
     );
   }
+
+  Widget _menuLabel(
+    IconData icon,
+    String label, {
+    required bool enabled,
+    Color color = AppColors.navy,
+  }) {
+    // Disabled items keep their label but read as inactive (gated).
+    if (!enabled) color = AppColors.gray.withAlpha(140);
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          label,
+          style: _style(14, color: color, weight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+
+  Widget _menu() => PopupMenuButton<_AgendaAction>(
+    key: ValueKey('agenda-menu-${agenda.id}'),
+    tooltip: 'Aksi agenda',
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
+    color: AppColors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.button),
+      side: const BorderSide(color: AppColors.border),
+    ),
+    icon: const Icon(Icons.more_vert, size: 20, color: AppColors.gray),
+    style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+    onSelected: (action) => switch (action) {
+      _AgendaAction.edit => onEdit(),
+      _AgendaAction.delete => onDelete(),
+    },
+    itemBuilder: (context) => [
+      _AgendaMenuEntry(
+        availability: availability,
+        builder: () => actionsAvailable()
+            ? const SizedBox.shrink()
+            : PopupMenuItem<_AgendaAction>(
+                key: const ValueKey('agenda-menu-note'),
+                enabled: false,
+                child: Text(
+                  actionsNote,
+                  style: _style(12, color: AppColors.gray),
+                ),
+              ),
+      ),
+      _actionItem(_AgendaAction.edit, 'Ubah', Icons.edit_outlined),
+      _actionItem(
+        _AgendaAction.delete,
+        'Hapus',
+        Icons.delete_outline,
+        color: RecruitmentStatus.rejected.foreground,
+      ),
+    ],
+  );
+
+  _AgendaMenuEntry _actionItem(
+    _AgendaAction action,
+    String label,
+    IconData icon, {
+    Color color = AppColors.navy,
+  }) => _AgendaMenuEntry(
+    availability: availability,
+    builder: () {
+      final enabled = actionsAvailable();
+      return PopupMenuItem<_AgendaAction>(
+        key: ValueKey('agenda-menu-${action.name}'),
+        value: action,
+        enabled: enabled,
+        child: _menuLabel(icon, label, enabled: enabled, color: color),
+      );
+    },
+  );
+}
+
+enum _AgendaAction { edit, delete }
+
+/// Popup routes outlive a card rebuild, so each menu entry listens directly.
+class _AgendaMenuEntry extends PopupMenuEntry<_AgendaAction> {
+  const _AgendaMenuEntry({required this.availability, required this.builder});
+
+  final Listenable availability;
+  final Widget Function() builder;
+
+  @override
+  double get height => kMinInteractiveDimension;
+
+  @override
+  bool represents(_AgendaAction? value) => false;
+
+  @override
+  State<_AgendaMenuEntry> createState() => _AgendaMenuEntryState();
+}
+
+class _AgendaMenuEntryState extends State<_AgendaMenuEntry> {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.availability,
+    builder: (context, _) => widget.builder(),
+  );
 }

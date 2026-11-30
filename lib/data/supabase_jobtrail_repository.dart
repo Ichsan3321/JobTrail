@@ -14,12 +14,15 @@ typedef ScopedRpc = Future<Object?> Function(String name, WireObject arguments);
 class SupabaseJobTrailRepository implements JobTrailRepository {
   SupabaseJobTrailRepository(
     this._rpc, {
-    required this._isActive,
+    required bool Function() isActive,
+    bool Function()? isSameSession,
     this._onDispose,
-  });
+  }) : _isActive = isActive,
+       _isSameSession = isSameSession ?? isActive;
 
   final ScopedRpc _rpc;
   final bool Function() _isActive;
+  final bool Function() _isSameSession;
   final void Function()? _onDispose;
   bool _disposed = false;
 
@@ -34,6 +37,7 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
     WireObject Function() args,
     T Function(Object? value) decode, {
     bool write = true,
+    bool retainAgendaReceipt = false,
   }) async {
     _checkScope();
     final WireObject parameters;
@@ -42,14 +46,25 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
     } on FormatException {
       throw const RepositoryFailure(RepositoryIssue.validation);
     }
+    void checkDispatchedScope() {
+      if (!retainAgendaReceipt) {
+        _checkScope();
+      } else if (_disposed || (!_isActive() && !_isSameSession())) {
+        throw const RepositoryFailure(
+          RepositoryIssue.authentication,
+          writeOutcomeUnknown: true,
+        );
+      }
+    }
+
     try {
       final raw = await _rpc('jobtrail_$name', parameters);
-      _checkScope();
+      checkDispatchedScope();
       return decode(raw);
     } on RepositoryFailure {
       rethrow;
     } on PostgrestException catch (error) {
-      _checkScope();
+      checkDispatchedScope();
       final issue = switch (error.code) {
         'PGRST301' || 'PGRST303' || '401' => RepositoryIssue.authentication,
         '42501' || '403' => RepositoryIssue.forbidden,
@@ -86,13 +101,13 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
         writeOutcomeUnknown: write,
       );
     } on TimeoutException {
-      _checkScope();
+      checkDispatchedScope();
       throw RepositoryFailure(
         RepositoryIssue.network,
         writeOutcomeUnknown: write,
       );
     } catch (error) {
-      _checkScope();
+      checkDispatchedScope();
       final transport =
           error.runtimeType.toString().contains('ClientException') ||
           error.runtimeType.toString().contains('SocketException');
@@ -186,15 +201,19 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
     ),
     (raw) {
       final row = JobTrailWire.object(raw);
+      final update = mode == SaveMode.update;
+      final revision = JobTrailWire.entityRevision(row, required: update);
+      final replayed = JobTrailWire.flag(row['replayed']);
+      if (update && (replayed || revision != expectedRevision! + 1)) {
+        throw const FormatException('agenda update receipt revision');
+      }
       return (
         id: _matchingId(row['id'], agenda.id),
-        revision: JobTrailWire.entityRevision(
-          row,
-          required: mode == SaveMode.update,
-        ),
-        replayed: JobTrailWire.flag(row['replayed']),
+        revision: revision,
+        replayed: replayed,
       );
     },
+    retainAgendaReceipt: mode == SaveMode.update,
   );
 
   @override
@@ -239,6 +258,7 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
       'p_expected_revision': JobTrailWire.positiveInt(revision),
     },
     (raw) => _matchingId(raw, id),
+    retainAgendaReceipt: resource == 'agenda',
   );
 
   @override

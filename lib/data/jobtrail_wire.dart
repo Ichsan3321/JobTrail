@@ -227,6 +227,7 @@ abstract final class JobTrailWire {
       documents: documents,
       history: history,
       applicationRevisions: revisions,
+      hasEntityRevisions: revisionsRequired,
     );
   }
 

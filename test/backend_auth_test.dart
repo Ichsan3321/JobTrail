@@ -573,6 +573,90 @@ void main() {
   );
 
   testWidgets(
+    'token refresh preserves routes and scoped retry fences old reads',
+    (tester) async {
+      final original = AuthSession.authenticated(
+        'account-a',
+        _future(),
+        sessionId: 'session-a',
+      );
+      final renewed = AuthSession.authenticated(
+        'account-a',
+        _future().add(const Duration(hours: 1)),
+        sessionId: 'session-a',
+      );
+      final fake = _SessionFake(current: original);
+      final repo = FakeJobTrailRepository(() => snapshot('Original'));
+      var repositories = 0;
+      final stores = <JobTrailStore>[];
+      late NavigatorState navigator;
+      await _mount(
+        tester,
+        fake,
+        repository: (id) {
+          expect(id, 'account-a');
+          repositories++;
+          return repo;
+        },
+        home: (context, _, store, _, _) {
+          stores.add(store);
+          navigator = Navigator.of(context);
+          return const Scaffold(body: Text('Protected home'));
+        },
+      );
+      final originalStore = stores.last;
+      final originalNavigator = navigator;
+      expect(repo.reads, 1);
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Protected route')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      fake.emit(renewed);
+      await tester.pumpAndSettle();
+      expect(find.text('Protected route'), findsOneWidget);
+      expect(navigator, same(originalNavigator));
+      expect(stores.last, same(originalStore));
+      expect(repositories, 1);
+      expect(repo.reads, 1);
+
+      final inFlight = Completer<JobTrailSnapshot>();
+      repo.read = () => inFlight.future;
+      final staleRead = originalStore.refresh();
+      await tester.pump();
+      expect(repo.reads, 2);
+      fake.emit(
+        AuthSession.error(AuthIssue.expired, retryIdentity: original.identity),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Protected route', skipOffstage: false), findsNothing);
+      expect(find.text('Protected home', skipOffstage: false), findsNothing);
+      expect(find.text('Keluar'), findsOneWidget);
+      expect(originalStore.hasSnapshot, isFalse);
+      expect(repo.disposed, isFalse);
+
+      fake.current = renewed;
+      repo.read = () => snapshot('Recovered');
+      await _tap(tester, 'Coba lagi');
+      expect(repo.reads, 3);
+      expect(repositories, 1);
+      expect(navigator, isNot(same(originalNavigator)));
+      expect(stores.last, same(originalStore));
+      expect(originalStore.applications.single.company, 'Recovered');
+      inFlight.complete(snapshot('Stale'));
+      await staleRead;
+      await tester.pumpAndSettle();
+      expect(originalStore.applications.single.company, 'Recovered');
+      expect(navigator.canPop(), isFalse);
+      expect(repo.disposed, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'newer events win over restoration and subscriptions are disposed',
     (tester) async {
       final fake = _SessionFake()..restoring = Completer<AuthSession>();
