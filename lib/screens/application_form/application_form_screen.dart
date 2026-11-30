@@ -34,6 +34,8 @@ class ApplicationFormScreen extends StatefulWidget {
   State<ApplicationFormScreen> createState() => _ApplicationFormScreenState();
 }
 
+enum _CreateSnapshotState { unseen, observed, removed }
+
 class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   // The palette follows JobTrail's shared GSM. Move these to AppTokens only
   // after coordinating with the owner of the shared theme.
@@ -108,6 +110,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   // Backend create: one immutable ID+draft per intent, even after timeout.
   ApplicationCreation? _createIntent;
   bool _createOutcomeUnknown = false;
+  _CreateSnapshotState _createSnapshotState = _CreateSnapshotState.unseen;
   String? _committedCreateId;
   // A completed write can wait for this form to own its route again.
   String? _pendingNavigationId;
@@ -177,6 +180,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     _status = app?.status ?? RecruitmentStatus.applied;
     _workType = app?.workType ?? WorkType.onSite;
     _documentIds = List.of(app?.documentIds ?? const <String>[]);
+    if (widget.store.isConnected && !_isEditing) {
+      widget.store.addListener(_observeCreateSnapshot);
+    }
 
     for (final controller in [
       _company,
@@ -191,6 +197,9 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   @override
   void dispose() {
+    if (widget.store.isConnected && !_isEditing) {
+      widget.store.removeListener(_observeCreateSnapshot);
+    }
     for (final controller in [
       _company,
       _position,
@@ -201,6 +210,24 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  void _observeCreateSnapshot() {
+    final intent = _createIntent;
+    final store = widget.store;
+    if (intent == null ||
+        !store.canWriteRemote ||
+        _createSnapshotState == _CreateSnapshotState.removed) {
+      return;
+    }
+
+    // Only a current server snapshot can establish that this exact ID existed
+    // and then disappeared. A loading or failed read must not erase that fact.
+    if (store.applicationById(intent.id) != null) {
+      _createSnapshotState = _CreateSnapshotState.observed;
+    } else if (_createSnapshotState == _CreateSnapshotState.observed) {
+      _createSnapshotState = _CreateSnapshotState.removed;
+    }
   }
 
   void _markDirty() {
@@ -340,6 +367,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         !_canSubmit ||
         _saving ||
         _submissionCommitted ||
+        _confirmedRecordMissing ||
         _allowPop ||
         _editNeedsReview) {
       return;
@@ -427,6 +455,14 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
               return;
             }
           }
+          if (_createSnapshotState == _CreateSnapshotState.removed) {
+            setState(() => _confirmedRecordMissing = true);
+            _showError(
+              'Lamaran sudah dihapus dari server. '
+              'Pilih Batal untuk kembali tanpa mengirim ulang.',
+            );
+            return;
+          }
           final result = await widget.store.createApplicationRemote(intent);
           // Preserve confirmed receipts while a temporary route covers S04.
           if (!mounted) return;
@@ -503,6 +539,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             _createOutcomeUnknown = true;
           } else if (!_createOutcomeUnknown) {
             _createIntent = null;
+            _createSnapshotState = _CreateSnapshotState.unseen;
           }
         }
         message = error.writeOutcomeUnknown
@@ -1290,7 +1327,11 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                         : _createOutcomeUnknown
                         ? 'Coba lagi'
                         : (_isEditing ? 'Simpan Perubahan' : 'Simpan Lamaran'),
-                    onPressed: _saving || _allowPop || !_canUseRoute
+                    onPressed:
+                        _saving ||
+                            _allowPop ||
+                            !_canUseRoute ||
+                            (_confirmedRecordMissing && _createOutcomeUnknown)
                         ? null
                         : _pendingNavigationId != null
                         ? () => _completeNavigation(_pendingNavigationId!)

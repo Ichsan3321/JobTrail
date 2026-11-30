@@ -9,9 +9,11 @@ import 'package:jobtrail/data/jobtrail_repository.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
 import 'package:jobtrail/models/application.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
+import 'package:jobtrail/models/status_history.dart';
 import 'package:jobtrail/screens/application_form/application_form_screen.dart';
 import 'package:jobtrail/screens/auth/auth_provider.dart';
 import 'package:jobtrail/screens/detail/application_detail_screen.dart';
+import 'package:jobtrail/widgets/app_button.dart';
 import 'package:jobtrail/widgets/app_shell.dart';
 
 import 'jobtrail_persistence_test.dart' show TestSession, failsWith, mount;
@@ -40,6 +42,7 @@ class _Repository extends FakeJobTrailRepository {
 
   final applications = <String, Application>{};
   final revisions = <String, int>{};
+  final initialHistory = <String, StatusHistory>{};
   final creates = <_Create>[];
   final updates = <_Update>[];
   FutureOr<ApplicationCreateReceipt> Function(_Create)? onCreate;
@@ -56,12 +59,18 @@ class _Repository extends FakeJobTrailRepository {
     applications: applications.values,
     agendas: const [],
     documents: const [],
-    history: const [],
+    history: initialHistory.values,
     applicationRevisions: revisions,
   );
 
   ApplicationCreateReceipt commitCreate(_Create call) {
     insert(call.id, call.draft, 1);
+    initialHistory[call.id] = StatusHistory(
+      id: 'created-${call.id}',
+      applicationId: call.id,
+      status: call.draft.status,
+      changedAt: DateTime.utc(2026, 11, 24, 2),
+    );
     return (id: call.id, revision: 1, replayed: false);
   }
 
@@ -539,6 +548,74 @@ void main() {
       _expectBoard(nav, repo, first.id, reads: 3);
     },
   );
+
+  for (final cachedError in [false, true]) {
+    testWidgets(
+      'ambiguous Add cannot recreate a previously observed ID (cached error=$cachedError)',
+      (tester) async {
+        final repo = _Repository();
+        final nav = await _mount(tester, repo);
+        repo.onCreate = (call) {
+          final receipt = repo.commitCreate(call);
+          if (repo.creates.length == 1) {
+            throw const RepositoryFailure(
+              RepositoryIssue.network,
+              writeOutcomeUnknown: true,
+            );
+          }
+          return receipt;
+        };
+        await _add(tester);
+        await _fill(tester);
+        await _tap(tester, 'Simpan Lamaran');
+        final id = repo.creates.single.id;
+        expect(nav.store.applicationById(id), isNotNull);
+        expect(nav.store.historyFor(id), hasLength(1));
+        expect(nav.savedBoardApplicationId, isNull);
+
+        if (cachedError) {
+          repo.read = () =>
+              throw const RepositoryFailure(RepositoryIssue.network);
+          await nav.store.refresh();
+          await tester.pumpAndSettle();
+          expect(nav.store.phase, StorePhase.error);
+          expect(nav.store.applicationById(id), isNotNull);
+          repo.read = repo.snapshot;
+        }
+
+        // Another session deletes the application and its initial history.
+        repo.applications.remove(id);
+        repo.revisions.remove(id);
+        repo.initialHistory.remove(id);
+        if (!cachedError) {
+          await nav.store.refresh();
+          await tester.pumpAndSettle();
+          expect(nav.store.applicationById(id), isNull);
+          expect(nav.store.historyFor(id), isEmpty);
+        }
+
+        expect(_form, findsOneWidget);
+        expect(find.text('Coba lagi').hitTestable(), findsOneWidget);
+        await _tap(tester, 'Coba lagi');
+
+        expect(repo.creates, hasLength(1));
+        expect(repo.applications, isEmpty);
+        expect(repo.initialHistory, isEmpty);
+        expect(nav.store.applicationById(id), isNull);
+        expect(nav.store.historyFor(id), isEmpty);
+        expect(nav.selectedTab, AppTab.home);
+        expect(nav.savedBoardApplicationId, isNull);
+        expect(_detail, findsNothing);
+        expect(_form, findsOneWidget);
+        final retry = find.widgetWithText(AppButton, 'Coba lagi');
+        expect(tester.widget<AppButton>(retry).onPressed, isNull);
+        await _safeExit(tester);
+        expect(_form, findsNothing);
+        expect(nav.selectedTab, AppTab.home);
+        expect(nav.savedBoardApplicationId, isNull);
+      },
+    );
+  }
 
   testWidgets(
     'confirmed Edit waits for the receipt revision and only reloads',
