@@ -25,9 +25,16 @@ void main() {
     await tester.pumpWidget(const JobTrailApp(showAuthentication: false));
     await goToStatistics(tester);
     final summaryText = tester.widget<Text>(find.text('Ringkasan lamaran'));
-    final white = summaryText.style!.color!.computeLuminance();
-    final purple = AppColors.primary.computeLuminance();
-    expect((white + .05) / (purple + .05), greaterThanOrEqualTo(4.5));
+    final summary = tester.widget<Container>(
+      find.byKey(const ValueKey('statistics-summary')),
+    );
+    final background = (summary.decoration! as BoxDecoration).color!;
+    final foreground = summaryText.style!.color!;
+    expect(
+      (background.computeLuminance() + .05) /
+          (foreground.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
     final caveat = find.textContaining('Riwayat yang belum tercatat');
     await tester.scrollUntilVisible(
       caveat,
@@ -73,7 +80,7 @@ void main() {
         expect(summary, findsOneWidget);
         final decoration =
             tester.widget<Container>(summary).decoration! as BoxDecoration;
-        expect(decoration.color, AppColors.primary);
+        expect(decoration.color, AppColors.white);
         for (final entry in {
           'total': ('3', 'Total Lamaran'),
           'interview': ('1', 'Interview saat ini'),

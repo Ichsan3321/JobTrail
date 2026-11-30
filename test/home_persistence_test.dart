@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Text>(key('home-total')).data, '2');
-    expect(find.text('+1 mgg ini'), findsOneWidget);
+    expect(find.text('+1 minggu ini'), findsOneWidget);
     expect(find.text('1 dari 8 lamaran'), findsOneWidget);
     await tester.tap(key('home-weekly-goal'));
     await tester.pumpAndSettle();
@@ -109,6 +109,7 @@ void main() {
           )
           .first,
     );
+    await tester.pumpAndSettle();
     expect(find.text('1 dari 8').hitTestable(), findsOneWidget);
   });
 
@@ -126,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('9 dari 8 lamaran'), findsOneWidget);
     expect(find.text('100,0%'), findsOneWidget);
-    expect(find.text('+9 mgg ini'), findsOneWidget);
+    expect(find.text('+9 minggu ini'), findsOneWidget);
     final add = tester.widget<FloatingActionButton>(key('home-add'));
     expect(add.onPressed, isNotNull);
     await tester.tap(key('home-add'));
@@ -193,18 +194,26 @@ void main() {
 
       // The same snapshot also drives newest-first applications, independently
       // of the order of the agenda cards and the repository's input list.
-      final recent = find.text('Lamaran Terbaru');
-      await tester.ensureVisible(recent);
-      final positions = [
-        second,
-        first,
-        third,
-      ].map((item) => tester.getTopLeft(find.text(item.position)).dy).toList();
+      final scroll = find.descendant(
+        of: key('home-content'),
+        matching: find.byType(Scrollable),
+      );
+      final positions = <double>[];
+      for (final item in [second, first, third]) {
+        final position = find.text(item.position);
+        await tester.scrollUntilVisible(position, 120, scrollable: scroll);
+        await tester.pumpAndSettle();
+        positions.add(
+          tester.getTopLeft(position).dy +
+              tester.state<ScrollableState>(scroll).position.pixels,
+        );
+      }
       expect(positions[0], lessThan(positions[1]));
       expect(positions[1], lessThan(positions[2]));
 
       final schedule = find.textContaining('Lihat semua');
-      await tester.ensureVisible(schedule);
+      await tester.scrollUntilVisible(schedule, -120, scrollable: scroll);
+      await tester.pumpAndSettle();
       await tester.tap(schedule);
       await tester.pumpAndSettle();
       expect(key('S05'), findsOneWidget);
@@ -247,7 +256,17 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = width == 320 ? 2 : 1;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(key('home-weekly-goal'));
+      final homeScroll = find.descendant(
+        of: key('home-content'),
+        matching: find.byType(Scrollable),
+      );
+      tester.state<ScrollableState>(homeScroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        key('home-weekly-goal'),
+        80,
+        scrollable: homeScroll,
+      );
       await tester.pumpAndSettle();
       await tester.tap(key('home-weekly-goal'));
       await tester.pumpAndSettle();

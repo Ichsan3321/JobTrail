@@ -337,12 +337,18 @@ void main() {
     final repo = FakeJobTrailRepository(emptySnapshot);
     await mount(tester, session, (_) => repo);
     await tester.pumpAndSettle();
-    expect(find.text('Selamat datang, Ayu Pratama'), findsOneWidget);
+    expect(find.text('Ayu Pratama'), findsOneWidget);
     expect(find.text('ayu@example.invalid'), findsNothing);
     expect(find.text('Muat ulang data'), findsNothing);
     await tester.tap(find.byTooltip('Buka menu akun'));
     await tester.pumpAndSettle();
-    expect(find.text('Ayu Pratama'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Ayu Pratama'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('ayu@example.invalid'), findsOneWidget);
     expect(find.text('Terhubung ke JobTrail'), findsOneWidget);
 

@@ -313,6 +313,13 @@ void main() {
     await tester.tap(find.text('Agenda berikutnya'));
     await tester.pumpAndSettle();
     expect(find.text('Agenda untuk Arunika Finance'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Zoom QA'),
+      120,
+      scrollable: find
+          .descendant(of: _key('S05'), matching: find.byType(Scrollable))
+          .first,
+    );
     expect(find.textContaining('Zoom QA'), findsOneWidget);
     await tester.tap(_key('nav-home'));
     await tester.pumpAndSettle();

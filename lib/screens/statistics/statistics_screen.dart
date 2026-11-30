@@ -126,11 +126,26 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       final dist = store.distribution(start: start);
       final total = apps.length;
 
+      final showAchievements = total > 0 || store.applications.isNotEmpty;
+      final showTrend = total > 0 || start != null;
+      final distribution = <Widget>[
+        const _SectionTitle(title: 'Distribusi Tahapan'),
+        const SizedBox(height: AppSpacing.sm),
+        _DistributionCard(distribution: dist, total: total, apps: apps),
+      ];
+      final trend = <Widget>[
+        const _SectionTitle(title: 'Tren Lamaran'),
+        const SizedBox(height: AppSpacing.sm),
+        _TrendCard(store: store, start: start),
+      ];
+      final achievements = <Widget>[
+        const _SectionTitle(title: 'Metrik Pencapaian'),
+        const SizedBox(height: AppSpacing.sm),
+        _AchievementMetrics(store: store, start: start),
+      ];
+
       return ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.lg,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.lg),
         children: [
           // ── Header ──
           Row(
@@ -179,7 +194,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       style: AppTypography.heading,
                     ),
                     Text(
-                      'Pantau perjalanan lamaranmu',
+                      'Tahapan seleksi dan aktivitas mingguan',
                       style: AppTypography.body.copyWith(
                         color: AppColors.gray,
                         fontSize: 13,
@@ -205,34 +220,47 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
 
-          // ── Empty state ──
-          if (total == 0) ...[
-            const SizedBox(height: AppSpacing.xl),
+          if (total == 0)
             const EmptyState(
               message: 'Belum ada lamaran pada periode ini.\nTambahkan lamaran untuk melihat statistik.',
-            ),
-          ] else ...[
-            // ── Summary cards ──
+            )
+          else ...[
             _SummaryRow(distribution: dist, total: total),
             const SizedBox(height: AppSpacing.lg),
-
-            // ── Distribution section ──
-            _SectionTitle(title: 'Distribusi Tahapan'),
-            const SizedBox(height: AppSpacing.sm),
-            _DistributionCard(distribution: dist, total: total, apps: apps),
           ],
-          if (total > 0 || store.applications.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _SectionTitle(title: 'Metrik Pencapaian'),
-            const SizedBox(height: AppSpacing.sm),
-            _AchievementMetrics(store: store, start: start),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          if (total > 0 || start != null) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _SectionTitle(title: 'Tren Lamaran'),
-            const SizedBox(height: AppSpacing.sm),
-            _TrendCard(store: store, start: start),
+          if (total > 0 &&
+              MediaQuery.sizeOf(context).width >= AppLayout.twoColumnWidth + 40)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: distribution,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xl),
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...trend,
+                      const SizedBox(height: AppSpacing.lg),
+                      ...achievements,
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            if (total > 0) ...distribution,
+            if (showAchievements) ...[
+              const SizedBox(height: AppSpacing.lg),
+              ...achievements,
+            ],
+            if (showTrend) ...[const SizedBox(height: AppSpacing.lg), ...trend],
           ],
 
           // Bottom padding so navbar doesn't cover content.
@@ -253,20 +281,16 @@ class _PeriodFilter extends StatelessWidget {
   final ValueChanged<StatsPeriod> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final period in StatsPeriod.values) ...[
-          _AccessibleFilterChip(
-            label: period.label,
-            isSelected: period == selected,
-            onTap: () => onSelected(period),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ],
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 4,
+    children: [
+      for (final period in StatsPeriod.values)
+        _AccessibleFilterChip(
+          label: period.label,
+          isSelected: period == selected,
+          onTap: () => onSelected(period),
+        ),
+    ],
   );
 }
 
@@ -286,19 +310,16 @@ class _AccessibleFilterChip extends StatelessWidget {
     selected: isSelected,
     label: label,
     child: Material(
-      color: isSelected ? AppColors.primary : AppColors.white,
+      color: isSelected ? AppColors.primaryLight : Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.chip),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.chip),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.chip),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
-            ),
           ),
           child: Align(
             alignment: Alignment.center,
@@ -306,7 +327,7 @@ class _AccessibleFilterChip extends StatelessWidget {
             child: Text(
               label,
               style: AppTypography.label.copyWith(
-                color: isSelected ? AppColors.white : AppColors.gray,
+                color: isSelected ? AppColors.primaryDark : AppColors.gray,
               ),
             ),
           ),
@@ -328,45 +349,16 @@ class _SummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const ValueKey('statistics-summary'),
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.primary.withValues(alpha: 0.22),
-          blurRadius: 10,
-          offset: const Offset(0, 6),
-        ),
-      ],
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: const BoxDecoration(
+      color: AppColors.white,
+      border: Border.symmetric(horizontal: BorderSide(color: AppColors.border)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Ringkasan lamaran',
-                style: AppTypography.body.copyWith(
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            const ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.mint,
-                  shape: BoxShape.circle,
-                ),
-                child: SizedBox.square(dimension: 10),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
+        const Text('Ringkasan lamaran', style: AppTypography.section),
+        const SizedBox(height: AppSpacing.sm),
         LayoutBuilder(
           builder: (context, constraints) {
             final stacked =
@@ -431,19 +423,12 @@ class _SummaryCard extends StatelessWidget {
     key: ValueKey('statistics-summary-$id'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        value,
-        style: AppTypography.heading.copyWith(
-          fontSize: 28,
-          color: AppColors.white,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+      Text(value, style: AppTypography.metric),
       const SizedBox(height: 5),
       Text(
         label,
         style: AppTypography.label.copyWith(
-          color: AppColors.white,
+          color: AppColors.gray,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -509,8 +494,6 @@ class _DistributionCardState extends State<_DistributionCard> {
                 .where((a) => a.status == RecruitmentStatus.values[i])
                 .toList(),
           ),
-          if (i < RecruitmentStatus.values.length - 1)
-            const SizedBox(height: AppSpacing.sm),
         ],
       ],
     ),
@@ -545,45 +528,58 @@ class _DistributionRow extends StatelessWidget {
         InkWell(
           onTap: count > 0 ? onTap : null,
           borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Row(
               children: [
-                Flexible(child: StatusChip(status: status)),
+                Expanded(
+                  child: Text(
+                    status.label,
+                    style: AppTypography.body.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
                 const SizedBox(width: AppSpacing.xs),
                 Text(
                   '$count',
-                  style: AppTypography.body.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: AppTypography.metric.copyWith(fontSize: 13),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: MediaQuery.textScalerOf(context).scale(40),
+                  ),
+                  child: Text(
+                    '${percentage.toStringAsFixed(0)}%',
+                    textAlign: TextAlign.end,
+                    style: AppTypography.label,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                Text(
-                  '${percentage.toStringAsFixed(0)}%',
-                  style: AppTypography.label,
+                SizedBox(
+                  width: 18,
+                  child: count > 0
+                      ? Icon(
+                          isExpanded
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          size: 18,
+                          color: AppColors.gray,
+                        )
+                      : null,
                 ),
-                if (count > 0) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    size: 18,
-                    color: AppColors.gray,
-                  ),
-                ],
               ],
             ),
           ),
         ),
-        const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: fraction,
-            minHeight: 6,
+            minHeight: 4,
             color: status.foreground,
-            backgroundColor: status.background,
+            backgroundColor: AppColors.border,
           ),
         ),
         // Expanded detail: list of applications with this status.
@@ -678,11 +674,10 @@ class _AchievementMetrics extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Weekly Goal — independent of period filter.
           _MetricTile(
-            icon: Icons.flag_outlined,
-            iconColor: AppColors.mint,
             label: 'Target Minggu Ini',
             value: '$achieved dari $target',
             trailing: _MiniProgressBar(progress: progress),
@@ -692,8 +687,6 @@ class _AchievementMetrics extends StatelessWidget {
           // Interview conversion — only shown when history data supports it.
           if (hasConversionData && conversionRate != null) ...[
             _MetricTile(
-              icon: Icons.trending_up_rounded,
-              iconColor: const Color(0xFF0369A1),
               label: 'Interview Conversion (tercatat)',
               value: '${conversionRate.toStringAsFixed(0)}%',
               subtitle:
@@ -701,12 +694,12 @@ class _AchievementMetrics extends StatelessWidget {
                   ' memiliki riwayat interview tercatat',
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 48, bottom: AppSpacing.xs),
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
               child: Text(
                 'Riwayat yang belum tercatat dapat membuat angka sebenarnya lebih tinggi.',
                 style: AppTypography.label.copyWith(
                   fontWeight: FontWeight.w400,
-                  fontSize: 10,
+                  fontSize: 12,
                   color: AppColors.gray,
                 ),
               ),
@@ -716,8 +709,6 @@ class _AchievementMetrics extends StatelessWidget {
 
           // Response rate — requires explicit response definition.
           _MetricTile(
-            icon: Icons.reply_rounded,
-            iconColor: AppColors.peach,
             label: 'Response Rate',
             value: 'Belum tersedia',
             subtitle: 'Memerlukan definisi data respons yang disetujui',
@@ -727,8 +718,6 @@ class _AchievementMetrics extends StatelessWidget {
 
           // Activity streak — computed from full account snapshot, matching Home.
           _MetricTile(
-            icon: Icons.local_fire_department_rounded,
-            iconColor: const Color(0xFFEF4444),
             label: 'Streak Mingguan',
             value: '${streak.consecutiveWeeks} minggu berturut-turut',
             subtitle: streak.hasActivity
@@ -744,16 +733,12 @@ class _AchievementMetrics extends StatelessWidget {
 
 class _MetricTile extends StatelessWidget {
   const _MetricTile({
-    required this.icon,
-    required this.iconColor,
     required this.label,
     required this.value,
     this.subtitle,
     this.trailing,
     this.dimmed = false,
   });
-  final IconData icon;
-  final Color iconColor;
   final String label;
   final String value;
   final String? subtitle;
@@ -761,49 +746,22 @@ class _MetricTile extends StatelessWidget {
   final bool dimmed;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 20, color: iconColor),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: AppTypography.label),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: AppTypography.body.copyWith(
-                fontWeight: FontWeight.w600,
-                color: dimmed ? AppColors.gray : AppColors.navy,
-              ),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                style: AppTypography.label.copyWith(
-                  fontWeight: FontWeight.w400,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-            if (trailing != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              trailing!,
-            ],
-          ],
+      Text(label, style: AppTypography.label),
+      Text(
+        value,
+        style: AppTypography.body.copyWith(
+          fontWeight: FontWeight.w600,
+          color: dimmed ? AppColors.gray : AppColors.navy,
         ),
       ),
+      if (subtitle != null) Text(subtitle!, style: AppTypography.caption),
+      if (trailing != null) ...[
+        const SizedBox(height: AppSpacing.xs),
+        trailing!,
+      ],
     ],
   );
 }
@@ -847,9 +805,6 @@ class _TrendCard extends StatelessWidget {
 
     final maxCount = weekBuckets.values.fold<int>(0, (a, b) => math.max(a, b));
 
-    // For many weeks, make the chart horizontally scrollable.
-    final useScroll = filledWeeks.length > 6;
-
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -862,20 +817,30 @@ class _TrendCard extends StatelessWidget {
         children: [
           Text('Lamaran per Minggu', style: AppTypography.label),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 110 + MediaQuery.textScalerOf(context).scale(30),
-            child: useScroll
-                ? SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: _buildBars(filledWeeks, weekBuckets, maxCount),
-                    ),
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: _buildBars(filledWeeks, weekBuckets, maxCount),
-                  ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columnWidth = MediaQuery.textScalerOf(context).scale(64);
+              final useScroll =
+                  filledWeeks.length > 6 ||
+                  filledWeeks.length * columnWidth +
+                          (filledWeeks.length - 1) * 6 >
+                      constraints.maxWidth;
+              final bars = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _buildBars(
+                  filledWeeks,
+                  weekBuckets,
+                  maxCount,
+                  columnWidth: useScroll ? columnWidth : null,
+                ),
+              );
+              return useScroll
+                  ? SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: bars,
+                    )
+                  : bars;
+            },
           ),
         ],
       ),
@@ -885,14 +850,14 @@ class _TrendCard extends StatelessWidget {
   List<Widget> _buildBars(
     List<DateTime> weeks,
     Map<DateTime, int> buckets,
-    int maxCount,
-  ) {
-    final useFixed = weeks.length > 6;
+    int maxCount, {
+    required double? columnWidth,
+  }) {
     return [
       for (int i = 0; i < weeks.length; i++) ...[
-        if (useFixed)
+        if (columnWidth != null)
           SizedBox(
-            width: 48,
+            width: columnWidth,
             child: _TrendBar(
               weekStart: weeks[i],
               count: buckets[weeks[i]]!,
@@ -926,35 +891,44 @@ class _TrendBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fraction = maxCount == 0 ? 0.0 : count / maxCount;
-    final barHeight = math.max(fraction * 100, 4.0);
+    final barHeight = fraction * 100;
     final weekLabel =
         '${weekStart.day.toString().padLeft(2, '0')}/${weekStart.month.toString().padLeft(2, '0')}';
 
     return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '$count',
-          style: AppTypography.label.copyWith(
-            fontSize: 11,
-            color: count > 0 ? AppColors.primary : AppColors.gray,
-            fontWeight: FontWeight.w600,
+        SizedBox(
+          height: 112 + MediaQuery.textScalerOf(context).scale(20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '$count',
+                textAlign: TextAlign.center,
+                softWrap: false,
+                style: AppTypography.label.copyWith(
+                  color: count > 0 ? AppColors.primaryDark : AppColors.gray,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                height: barHeight,
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
-        Container(
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: count > 0
-                ? AppColors.primary.withValues(alpha: 0.75)
-                : AppColors.border,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          ),
-        ),
+        const Divider(height: 1, thickness: 1, color: AppColors.controlOutline),
         const SizedBox(height: 6),
         Text(
           weekLabel,
-          style: AppTypography.label.copyWith(fontSize: 10),
+          softWrap: false,
+          style: AppTypography.caption,
           textAlign: TextAlign.center,
         ),
       ],

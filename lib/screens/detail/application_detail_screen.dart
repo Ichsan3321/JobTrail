@@ -92,59 +92,67 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     listenable: store,
     builder: (context, _) {
       final application = store.applicationById(applicationId);
-      return Scaffold(
-        key: const ValueKey('S03'),
-        body: SafeArea(
-          child: Column(
-            children: [
-              _DetailHeader(
-                showEdit: application != null,
-                onEdit:
-                    !_actionInProgress &&
-                        store.canEditApplication(applicationId)
-                    ? () => widget.navigation.openEdit(applicationId)
-                    : null,
-              ),
-              if (store.phase == StorePhase.error)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          store.failure?.issue.message ??
-                              RepositoryIssue.unexpected.message,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: store.isRefreshing || _actionInProgress
-                            ? null
-                            : _refreshSnapshot,
-                        child: const Text('Muat ulang'),
-                      ),
-                    ],
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppLayout.formWidth),
+          child: Scaffold(
+            key: const ValueKey('S03'),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  _DetailHeader(
+                    showEdit: application != null,
+                    onEdit:
+                        !_actionInProgress &&
+                            store.canEditApplication(applicationId)
+                        ? () => widget.navigation.openEdit(applicationId)
+                        : null,
                   ),
-                ),
-              Expanded(
-                child: application == null
-                    ? const EmptyState(
-                        message: 'Lamaran tidak ditemukan. Silakan kembali.',
-                      )
-                    : _buildDetails(context, application),
+                  if (store.phase == StorePhase.error)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              store.failure?.issue.message ??
+                                  RepositoryIssue.unexpected.message,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: store.isRefreshing || _actionInProgress
+                                ? null
+                                : _refreshSnapshot,
+                            child: const Text('Muat ulang'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: application == null
+                        ? const EmptyState(
+                            message:
+                                'Lamaran tidak ditemukan. Silakan kembali.',
+                          )
+                        : _buildDetails(context, application),
+                  ),
+                ],
               ),
-            ],
+            ),
+            bottomNavigationBar: application == null
+                ? null
+                : _DetailActions(
+                    onChangeStatus: _actionInProgress || !_canMutate
+                        ? null
+                        : () => _runAction(() => _changeStatus(application)),
+                    onDelete: _actionInProgress || !_canMutate
+                        ? null
+                        : () =>
+                              _runAction(() => _deleteApplication(application)),
+                  ),
           ),
         ),
-        bottomNavigationBar: application == null
-            ? null
-            : _DetailActions(
-                onChangeStatus: _actionInProgress || !_canMutate
-                    ? null
-                    : () => _runAction(() => _changeStatus(application)),
-                onDelete: _actionInProgress || !_canMutate
-                    ? null
-                    : () => _runAction(() => _deleteApplication(application)),
-              ),
       );
     },
   );
@@ -158,7 +166,6 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppColors.white,
-      barrierColor: AppColors.navy.withValues(alpha: .65),
       builder: (_) => _StatusSheet(
         application: application,
         initialStatus: _statusDraft ?? application.status,
@@ -398,11 +405,10 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         ),
         const SizedBox(height: AppSpacing.sm),
         _DetailCard(
-          minHeight: 90,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _SectionTitle(icon: Icons.notes_rounded, title: 'Catatan'),
+              const Text('Catatan', style: AppTypography.section),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 application.notes.trim().isEmpty
@@ -433,7 +439,7 @@ class _DetailHeader extends StatelessWidget {
           BackButton(style: _iconStyle),
           const SizedBox(width: AppSpacing.sm),
           const Expanded(
-            child: Text('Detail Lamaran', style: AppTypography.section),
+            child: Text('Detail Lamaran', style: AppTypography.heading),
           ),
           if (showEdit) ...[
             const SizedBox(width: AppSpacing.xs),
@@ -464,7 +470,7 @@ class _DetailHeader extends StatelessWidget {
   );
 
   static final _iconStyle = IconButton.styleFrom(
-    minimumSize: const Size(44, 44),
+    minimumSize: const Size(48, 48),
     iconSize: 20,
     backgroundColor: AppColors.white,
     foregroundColor: AppColors.navy,
@@ -481,55 +487,19 @@ class _ApplicationSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = application.company
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .take(2)
-        .map((word) => word.characters.first)
-        .join()
-        .toUpperCase();
     final status = _DottedStatusChip(
       chipKey: const ValueKey('detail-current-status'),
       status: application.status,
     );
-    final identity = Row(
+    final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              initials,
-              style: AppTypography.label.copyWith(color: AppColors.primaryDark),
-            ),
-          ),
+        Text(
+          application.company,
+          key: const ValueKey('detail-company'),
+          style: AppTypography.heading,
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                application.company,
-                key: const ValueKey('detail-company'),
-                style: AppTypography.section,
-              ),
-              Text(
-                application.position,
-                style: AppTypography.label.copyWith(
-                  color: AppColors.primaryDark,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Text(application.position, style: AppTypography.body),
       ],
     );
     return _DetailCard(
@@ -782,14 +752,10 @@ class _StatusTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _DetailCard(
-    minHeight: 176,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle(
-          icon: Icons.history_rounded,
-          title: 'Riwayat Status',
-        ),
+        const Text('Riwayat Status', style: AppTypography.section),
         const SizedBox(height: AppSpacing.xs),
         if (history.isEmpty)
           const Text('Belum ada riwayat status.', style: AppTypography.label),
@@ -907,59 +873,40 @@ class _TimelineEntry extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: 18, color: AppColors.primary),
-      const SizedBox(width: AppSpacing.xs),
-      Expanded(
-        child: Text(
-          title,
-          style: AppTypography.body.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ),
-    ],
-  );
-}
-
 class _DetailCard extends StatelessWidget {
-  const _DetailCard({
-    required this.child,
-    this.color = AppColors.white,
-    this.onTap,
-    this.minHeight = 0,
-  });
+  const _DetailCard({required this.child, this.color, this.onTap});
 
   final Widget child;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
-  final double minHeight;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(minHeight: minHeight),
-    child: Material(
+  Widget build(BuildContext context) {
+    if (color == null) {
+      return DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: child,
+        ),
+      );
+    }
+
+    return Material(
       color: color,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: child,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _DottedStatusChip extends StatelessWidget {
@@ -969,31 +916,8 @@ class _DottedStatusChip extends StatelessWidget {
   final Key? chipKey;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: status.background,
-      borderRadius: BorderRadius.circular(AppRadius.chip),
-    ),
-    child: Stack(
-      alignment: Alignment.centerLeft,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 7),
-          child: StatusChip(key: chipKey, status: status),
-        ),
-        Positioned(
-          left: 9,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: status.foreground,
-              shape: BoxShape.circle,
-            ),
-            child: const SizedBox.square(dimension: 5),
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) =>
+      StatusChip(status: status, key: chipKey, showDot: true);
 }
 
 class _DetailActions extends StatelessWidget {

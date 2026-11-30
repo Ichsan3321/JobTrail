@@ -7,7 +7,10 @@ class EmptyState extends StatelessWidget {
   final String message;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.lg),
-    child: Text(message, textAlign: TextAlign.center),
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+    child: Text(
+      message,
+      style: AppTypography.body.copyWith(color: AppColors.gray),
+    ),
   );
 }

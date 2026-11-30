@@ -14,7 +14,7 @@ Future<void> showDocumentPreview(
   isScrollControlled: true,
   useSafeArea: true,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
   ),
   builder: (context) => ListenableBuilder(
     listenable: store,
@@ -82,14 +82,7 @@ class _DocumentPreviewSheet extends StatelessWidget {
           Row(
             children: [
               const Expanded(
-                child: Text(
-                  'Pratinjau Metadata',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
-                  ),
-                ),
+                child: Text('Pratinjau Metadata', style: AppTypography.section),
               ),
               IconButton(
                 tooltip: 'Tutup',

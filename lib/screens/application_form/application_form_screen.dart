@@ -844,26 +844,26 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         prefixIcon: Icon(icon, size: 18, color: _gray),
         prefixIconConstraints: const BoxConstraints(minWidth: 43),
         filled: true,
-        fillColor: _colors.surfaceContainer,
+        fillColor: _colors.surface,
         contentPadding: const EdgeInsets.symmetric(
           vertical: 13,
           horizontal: 14,
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _border),
-          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.controlOutline),
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _primary, width: 1.5),
-          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.primaryDark, width: 2),
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
         errorBorder: OutlineInputBorder(
           borderSide: BorderSide(color: _colors.error),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderSide: BorderSide(color: _colors.error, width: 1.5),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
       );
 
@@ -925,65 +925,29 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     ],
   );
 
-  Widget _card({
-    required IconData icon,
+  Widget _formSection({
     required String title,
-    required String subtitle,
     required List<Widget> children,
-  }) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: _colors.surfaceContainerLowest,
-      border: Border.all(color: _border),
-      borderRadius: BorderRadius.circular(20),
+  }) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: AppColors.white,
+      border: Border(bottom: BorderSide(color: AppColors.border)),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: _colors.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 17, color: _colors.onPrimaryContainer),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.25,
-                      fontWeight: FontWeight.w700,
-                      color: _navy,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11, color: _gray),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        ...children,
-      ],
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: AppTypography.section),
+          const SizedBox(height: AppSpacing.md),
+          ...children,
+        ],
+      ),
     ),
   );
 
-  Widget _informationCard() => _card(
-    icon: Icons.description_outlined,
+  Widget _informationCard() => _formSection(
     title: 'Informasi Lamaran',
-    subtitle: 'Perusahaan, posisi, dan tahap seleksi',
     children: [
       _textField(
         label: 'Nama Perusahaan',
@@ -1053,14 +1017,14 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                 InkWell(
                   key: const ValueKey('form-date-picker'),
                   onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.button),
                   child: Container(
                     height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: _background,
                       border: Border.all(color: _border),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.button),
                     ),
                     child: Row(
                       children: [
@@ -1119,7 +1083,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                     decoration: BoxDecoration(
                       color: _background,
                       border: Border.all(color: _border),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.button),
                     ),
                     child: Row(
                       children: [
@@ -1156,10 +1120,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     });
   }
 
-  Widget _workLocationCard() => _card(
-    icon: Icons.location_on_outlined,
+  Widget _workLocationCard() => _formSection(
     title: 'Lokasi & Tipe Kerja',
-    subtitle: 'Tempat kerja yang dilamar',
     children: [
       _textField(
         label: 'Kota / Lokasi',
@@ -1176,7 +1138,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         decoration: BoxDecoration(
           color: _background,
           border: Border.all(color: _border),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
         child: Row(
           children: [
@@ -1226,10 +1188,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     ],
   );
 
-  Widget _additionalCard() => _card(
-    icon: Icons.notes_outlined,
+  Widget _additionalCard() => _formSection(
     title: 'Informasi Tambahan',
-    subtitle: 'Lengkapi informasi jika tersedia',
     children: [
       InputField(
         label: 'Gaji per bulan (Rp, opsional)',
@@ -1279,8 +1239,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         child: Row(
           children: [
             SizedBox(
-              width: 112,
-              height: 48,
+              width: 96,
               child: OutlinedButton(
                 onPressed:
                     (_saving || (_submissionCommitted && !_safeExitAvailable))
@@ -1288,9 +1247,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                     : _cancel,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _navy,
-                  side: const BorderSide(color: _border),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
                   textStyle: AppTypography.body.copyWith(
                     fontWeight: FontWeight.w700,
@@ -1301,49 +1259,43 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: SizedBox(
-                height: 48,
-                child: FilledButtonTheme(
-                  data: FilledButtonThemeData(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _primary,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+              child: FilledButtonTheme(
+                data: FilledButtonThemeData(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.button),
                     ),
                   ),
-                  child: AppButton(
-                    label: _saving
-                        ? 'Menyimpan...'
-                        : _pendingNavigationId != null
-                        ? 'Lanjut'
-                        : (_committedCreateId != null ||
-                              _committedEditId != null)
-                        ? 'Muat ulang'
-                        : _editNeedsReview
-                        ? 'Periksa server'
-                        : _createOutcomeUnknown
-                        ? 'Coba lagi'
-                        : (_isEditing ? 'Simpan Perubahan' : 'Simpan Lamaran'),
-                    onPressed:
-                        _saving ||
-                            _allowPop ||
-                            !_canUseRoute ||
-                            (_confirmedRecordMissing && _createOutcomeUnknown)
-                        ? null
-                        : _pendingNavigationId != null
-                        ? () => _completeNavigation(_pendingNavigationId!)
-                        : (_committedCreateId != null ||
-                              _committedEditId != null)
-                        ? _reloadCommittedWrite
-                        : _editNeedsReview
-                        ? _reviewEditServer
-                        : _canSubmit
-                        ? _save
-                        : null,
-                  ),
+                ),
+                child: AppButton(
+                  label: _saving
+                      ? 'Menyimpan...'
+                      : _pendingNavigationId != null
+                      ? 'Lanjut'
+                      : (_committedCreateId != null || _committedEditId != null)
+                      ? 'Muat ulang'
+                      : _editNeedsReview
+                      ? 'Periksa server'
+                      : _createOutcomeUnknown
+                      ? 'Coba lagi'
+                      : (_isEditing ? 'Simpan Perubahan' : 'Simpan Lamaran'),
+                  onPressed:
+                      _saving ||
+                          _allowPop ||
+                          !_canUseRoute ||
+                          (_confirmedRecordMissing && _createOutcomeUnknown)
+                      ? null
+                      : _pendingNavigationId != null
+                      ? () => _completeNavigation(_pendingNavigationId!)
+                      : (_committedCreateId != null || _committedEditId != null)
+                      ? _reloadCommittedWrite
+                      : _editNeedsReview
+                      ? _reviewEditServer
+                      : _canSubmit
+                      ? _save
+                      : null,
                 ),
               ),
             ),
@@ -1369,124 +1321,127 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       );
     }
 
+    final scaledTitleHeight = MediaQuery.textScalerOf(context).scale(32);
+    final titleMayWrap =
+        scaledTitleHeight > 40 && MediaQuery.sizeOf(context).width < 520;
+
     return PopScope(
       canPop: _allowPop,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop) await _cancel();
       },
-      child: Scaffold(
-        key: const ValueKey('S04'),
-        backgroundColor: _background,
-        appBar: AppBar(
-          backgroundColor: _background,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          toolbarHeight: 60,
-          automaticallyImplyLeading: false,
-          titleSpacing: 20,
-          title: Row(
-            children: [
-              Tooltip(
-                message: 'Kembali',
-                // The tooltip is visual only: label the icon inside the button
-                // so Chrome announces the actionable control as "Kembali".
-                excludeFromSemantics: true,
-                child: OutlinedButton(
-                  onPressed:
-                      (_saving || (_submissionCommitted && !_safeExitAvailable))
-                      ? null
-                      : _cancel,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    maximumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero,
-                    side: const BorderSide(color: _border),
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: _navy,
-                    size: 20,
-                    semanticLabel: 'Kembali',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _isEditing ? 'Edit Lamaran' : 'Tambah Lamaran',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: _navy,
-                      ),
-                    ),
-                    Text(
-                      _isEditing
-                          ? 'Perbarui informasi lamaran'
-                          : 'Catat lamaran kerja atau magang baru',
-                      style: const TextStyle(fontSize: 12, color: _gray),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        body: SafeArea(
-          bottom: false,
-          child: ExcludeFocus(
-            excluding: _formLocked,
-            child: AbsorbPointer(
-              absorbing: _formLocked,
-              child: Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 12),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '*',
-                                style: TextStyle(color: _colors.error),
-                              ),
-                              const TextSpan(
-                                text: ' wajib diisi',
-                                style: TextStyle(color: _gray),
-                              ),
-                            ],
-                          ),
-                          style: const TextStyle(fontSize: 11),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppLayout.formWidth),
+          child: Scaffold(
+            key: const ValueKey('S04'),
+            backgroundColor: AppColors.white,
+            appBar: AppBar(
+              backgroundColor: AppColors.white,
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+              toolbarHeight: titleMayWrap ? scaledTitleHeight * 2 + 8 : 64,
+              automaticallyImplyLeading: false,
+              titleSpacing: 20,
+              title: Row(
+                children: [
+                  Tooltip(
+                    message: 'Kembali',
+                    // The tooltip is visual only: label the icon inside the button
+                    // so Chrome announces the actionable control as "Kembali".
+                    excludeFromSemantics: true,
+                    child: OutlinedButton(
+                      onPressed:
+                          (_saving ||
+                              (_submissionCommitted && !_safeExitAvailable))
+                          ? null
+                          : _cancel,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        maximumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                        side: const BorderSide(color: _border),
+                        backgroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.button),
                         ),
                       ),
-                      _informationCard(),
-                      const SizedBox(height: 12),
-                      _workLocationCard(),
-                      const SizedBox(height: 12),
-                      _additionalCard(),
-                    ],
+                      child: const Icon(
+                        Icons.arrow_back,
+                        color: _navy,
+                        size: 20,
+                        semanticLabel: 'Kembali',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _isEditing ? 'Edit Lamaran' : 'Tambah Lamaran',
+                      style: AppTypography.heading,
+                      softWrap: true,
+                      maxLines: 2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            body: SafeArea(
+              bottom: false,
+              child: ExcludeFocus(
+                excluding: _formLocked,
+                child: AbsorbPointer(
+                  absorbing: _formLocked,
+                  child: Form(
+                    key: _formKey,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4, bottom: 12),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '*',
+                                    style: TextStyle(color: _colors.error),
+                                  ),
+                                  const TextSpan(
+                                    text: ' wajib diisi',
+                                    style: TextStyle(color: _gray),
+                                  ),
+                                ],
+                              ),
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                          _informationCard(),
+                          const SizedBox(height: AppSpacing.lg),
+                          _workLocationCard(),
+                          const SizedBox(height: AppSpacing.lg),
+                          _additionalCard(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+            bottomNavigationBar: ListenableBuilder(
+              listenable: widget.store,
+              builder: (context, _) => Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: _footer(),
+              ),
+            ),
           ),
-        ),
-        bottomNavigationBar: ListenableBuilder(
-          listenable: widget.store,
-          builder: (context, _) => _footer(),
         ),
       ),
     );
