@@ -619,10 +619,22 @@ class _DocumentCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.description_outlined,
-                size: 20,
-                color: AppColors.gray,
+              Container(
+                width: 38,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: document.category == DocumentCategory.cvResume
+                      ? AppColors.primaryLight
+                      : AppColors.agendaTint,
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
+                ),
+                child: Icon(
+                  document.category == DocumentCategory.cvResume
+                      ? Icons.description_outlined
+                      : Icons.folder_outlined,
+                  size: 20,
+                  color: AppColors.primaryDark,
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
@@ -636,7 +648,12 @@ class _DocumentCard extends StatelessWidget {
                         key: ValueKey('document-title-${document.id}'),
                         style: AppTypography.section,
                       ),
-                      Text(document.fileName, style: AppTypography.body),
+                      Text(
+                        document.fileName,
+                        style: AppTypography.body.copyWith(
+                          color: AppColors.gray,
+                        ),
+                      ),
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: AppSpacing.sm,
@@ -644,7 +661,9 @@ class _DocumentCard extends StatelessWidget {
                         children: [
                           Text(
                             document.category.label,
-                            style: AppTypography.label,
+                            style: AppTypography.label.copyWith(
+                              color: AppColors.primaryDark,
+                            ),
                           ),
                           Text(
                             'v${document.version}',

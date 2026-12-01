@@ -468,7 +468,15 @@ class _AuthScreenState extends State<AuthScreen> {
                           _notice(
                             'Pratinjau UI pengembangan. Tidak ada email terkirim atau perubahan akun.',
                           ),
-                        const AuthBrand(),
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryLight,
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            border: Border.all(color: AppColors.accentBorder),
+                          ),
+                          child: const AuthBrand(),
+                        ),
                         const SizedBox(height: AppSpacing.lg),
                         if (recovery) ...[
                           Center(
@@ -561,8 +569,24 @@ class _AuthScreenState extends State<AuthScreen> {
                             padding: EdgeInsets.symmetric(
                               vertical: AppSpacing.xs,
                             ),
-                            child: Center(
-                              child: Text('atau', style: AppTypography.label),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Divider(color: AppColors.border),
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                  ),
+                                  child: Text(
+                                    'atau',
+                                    style: AppTypography.label,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Divider(color: AppColors.border),
+                                ),
+                              ],
                             ),
                           ),
                           OutlinedButton(

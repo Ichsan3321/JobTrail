@@ -115,18 +115,27 @@ class _TabTarget extends StatelessWidget {
             return ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                padding: const EdgeInsets.fromLTRB(4, 5, 4, 4),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ColoredBox(
-                      color: selected
-                          ? AppColors.primaryDark
-                          : Colors.transparent,
-                      child: const SizedBox(width: 18, height: 2),
+                    Ink(
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.primaryLight
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
+                        border: Border.all(
+                          color: focused
+                              ? AppColors.primaryDark
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      width: 44,
+                      height: 28,
+                      child: Icon(icon, size: 20, color: color),
                     ),
-                    const SizedBox(height: 3),
-                    Icon(icon, size: 20, color: color),
                     const SizedBox(height: 4),
                     Text(
                       label,

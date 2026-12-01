@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../widgets/company_mark.dart';
 import '../../widgets/destination_header.dart';
 
 import '../../core/constants/app_tokens.dart';
@@ -200,17 +201,18 @@ class _BoardScreenState extends State<BoardScreen> {
           else if (visible.isEmpty)
             _NoMatch(onReset: _resetSearch)
           else
-            for (final app in visible) ...[
+            for (final (index, app) in visible.indexed)
               _BoardApplicationCard(
                 key: ValueKey('application-${app.id}'),
                 application: app,
+                first: index == 0,
+                last: index == visible.length - 1,
                 agenda: _highlightAgenda(
                   widget.store.agendasFor(app.id),
                   widget.store.referenceInstantUtc,
                 ),
                 onTap: () => _openPreview(app.id),
               ),
-            ],
         ],
       );
     },
@@ -465,7 +467,13 @@ class _StatusPills extends StatelessWidget {
       final filters = [
         _option(null, 'Semua', total, compact, stackCounts),
         for (final status in RecruitmentStatus.values)
-          _option(status, status.label, counts[status] ?? 0, compact, stackCounts),
+          _option(
+            status,
+            status.label,
+            counts[status] ?? 0,
+            compact,
+            stackCounts,
+          ),
       ];
       if (!compact) return Wrap(spacing: 4, children: filters);
       return Column(
@@ -528,7 +536,11 @@ class _Pill extends StatelessWidget {
     final statusLabel = Text(
       label,
       textAlign: TextAlign.center,
-      style: _jakarta(compact ? 11 : 12, FontWeight.w600, foreground),
+      style: _jakarta(
+        compact ? 11 : 12,
+        active ? FontWeight.w700 : FontWeight.w600,
+        foreground,
+      ),
     );
     final statusCount = Text(
       '$count',
@@ -541,13 +553,18 @@ class _Pill extends StatelessWidget {
       selected: active,
       button: true,
       child: Material(
-        color: active ? AppColors.primaryLight : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.button),
+        color: active ? AppColors.primaryLight : AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          side: BorderSide(
+            color: active ? AppColors.primaryDark : AppColors.border,
+          ),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.button),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: compact ? 2 : 5,
@@ -599,9 +616,16 @@ class _SummaryCard extends StatelessWidget {
     final waiting = _count(RecruitmentStatus.applied);
     return Container(
       key: const ValueKey('board-summary'),
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        border: Border.all(color: AppColors.accentBorder),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,7 +730,7 @@ class _DistributionBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.chip),
       child: Container(
-        height: 4,
+        height: 7,
         color: AppColors.border,
         child: total == 0
             ? null
@@ -735,18 +759,31 @@ class _BoardApplicationCard extends StatelessWidget {
     required this.application,
     required this.agenda,
     required this.onTap,
+    required this.first,
+    required this.last,
   });
   final Application application;
   final Agenda? agenda;
   final VoidCallback onTap;
+  final bool first;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
-    final company = Column(
+    final company = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(application.company, style: AppTypography.section),
-        Text(application.position, style: AppTypography.body),
+        CompanyMark(application.company),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(application.company, style: AppTypography.section),
+              Text(application.position, style: AppTypography.body),
+            ],
+          ),
+        ),
       ],
     );
     final location = Text(
@@ -758,13 +795,22 @@ class _BoardApplicationCard extends StatelessWidget {
       _formatDate(application.appliedAt),
       style: AppTypography.caption.copyWith(color: AppColors.gray),
     );
+    final radius = BorderRadius.vertical(
+      top: first ? const Radius.circular(AppRadius.card) : Radius.zero,
+      bottom: last ? const Radius.circular(AppRadius.card) : Radius.zero,
+    );
     return Material(
       color: AppColors.white,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        borderRadius: radius,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.border)),
+          decoration: BoxDecoration(
+            border: last
+                ? null
+                : const Border(bottom: BorderSide(color: AppColors.border)),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(

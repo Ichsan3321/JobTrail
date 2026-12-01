@@ -51,7 +51,7 @@ void main() {
     final shape = theme.cardTheme.shape! as RoundedRectangleBorder;
     expect(shape.side.color, colors.outline);
     expect(shape.borderRadius, BorderRadius.circular(AppRadius.card));
-    expect(theme.inputDecorationTheme.fillColor, colors.surface);
+    expect(theme.inputDecorationTheme.fillColor, colors.surfaceContainerLow);
     expect(theme.navigationBarTheme.backgroundColor, colors.surface);
     expect(theme.bottomSheetTheme.modalBackgroundColor, colors.surface);
   });
