@@ -41,7 +41,7 @@ Judul memakai Poppins 26/34, judul bagian Plus Jakarta Sans 17/24, isi 14/21, se
 
 ## Aksesibilitas dan QA
 
-Kontras teks putih terhadap ujung terang gradasi adalah 7,67:1, teks lavender 6,42:1, dan label angka mint 5,99:1. Teks sekunder di kanvas 6,15:1. Batas input pada permukaan isian 3,38:1. Teks tab aktif terhadap lavender 7,95:1. Warna distribusi tetap disertai label, angka, dan persentase. Tujuan aktif, batas fokus, serta teks yang diperbesar dapat diperiksa secara terpisah. Angka mingguan tetap memiliki satu nilai semantik, termasuk streak dan persentase.
+Kontras teks putih terhadap ujung terang gradasi adalah 7,67:1, teks lavender 6,42:1, dan label angka mint 5,99:1. Teks sekunder di kanvas 6,15:1. Batas input pada permukaan isian 3,38:1. Teks tab aktif terhadap lavender 7,95:1. Warna distribusi tetap disertai label, angka, dan persentase. Ringkasan Statistik menyesuaikan jumlah kolom dengan lebar kata pada ukuran teks aktif. Pada layar sempit dengan teks 150%, total memenuhi baris pertama dan dua metrik berikutnya memiliki ruang untuk membungkus antarkata. Tujuan aktif, batas fokus, serta teks yang diperbesar dapat diperiksa secara terpisah. Angka mingguan tetap memiliki satu nilai semantik, termasuk streak dan persentase.
 
 Bukti lokal ada di `.build/ui-expressive-v2-evidence/`. Buka `concept-gallery.html` untuk eksplorasi dan `before-after.html` untuk pasangan dari fixture Flutter yang sama. Catatan verifikasi rilis dan log perintah tersedia di direktori bukti. Native Android, pembaca layar manual, dan alur autentikasi langsung memerlukan perangkat atau sesi yang sesuai. Data demo di tangkapan adalah sintetis.
 

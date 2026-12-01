@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
 import 'package:jobtrail/core/constants/app_tokens.dart';
@@ -103,6 +104,15 @@ void main() {
             isNot(TextOverflow.ellipsis),
           );
           expect(tester.widget<Text>(label).maxLines, isNull);
+          if (size.width == 320 && scale == 1.5 && entry.key == 'interview') {
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.descendant(of: label, matching: find.byType(RichText)),
+            );
+            final word = paragraph.getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: 9),
+            );
+            expect(word.map((box) => box.top).toSet(), hasLength(1));
+          }
         }
         store.changeStatus('app-nusa', RecruitmentStatus.offering);
         await tester.pumpAndSettle();
