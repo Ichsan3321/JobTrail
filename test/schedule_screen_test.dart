@@ -71,6 +71,18 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
+        final suffix = id.split('-').last;
+        await tester.scrollUntilVisible(
+          find.byKey(ValueKey('agenda-agenda-$suffix')),
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('S05')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
       }
 
       await openRelated('app-arunika', 'Agenda berikutnya');
@@ -156,7 +168,7 @@ void main() {
     );
     expect(
       textOf(tester, 'schedule-summary-detail'),
-      '0 interview · 1 test/psikotes · terdekat hari ini 13.00 WIB',
+      'Dari hari ini · 0 interview · 1 test/psikotes · terdekat hari ini 13.00 WIB',
     );
   });
 
@@ -370,11 +382,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('past agendas stay visible, dimmed, with a Lewat badge', (
-    tester,
-  ) async {
+  testWidgets('past agendas stay readable with a Lewat badge', (tester) async {
     await openSchedule(tester);
-    // Nusa 16 Nov WIB < referenceDate 17 Nov: shown, dimmed, badge on header.
+    // Nusa 16 Nov WIB < referenceDate 17 Nov: visible and identified as past.
     expect(
       find.byKey(const ValueKey('schedule-past-badge-2026-11-16')),
       findsOneWidget,
@@ -386,13 +396,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    final dimmed = tester.widget<Opacity>(
+    final past = tester.widget<Semantics>(
       find.byKey(
         const ValueKey('agenda-past-agenda-nusa'),
         skipOffstage: false,
       ),
     );
-    expect(dimmed.opacity, lessThan(1));
+    expect(past.properties.label, 'Agenda telah lewat');
     expect(
       find.descendant(
         of: find.byKey(

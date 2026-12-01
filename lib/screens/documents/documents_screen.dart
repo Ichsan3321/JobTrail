@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/constants/app_tokens.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
@@ -96,7 +98,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       final recovery = store.documentRecovery;
       return ListView(
         key: const ValueKey('S06'),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.xl),
         children: [
           _buildHeader(total),
           if (store.isConnected &&
@@ -117,9 +119,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           _buildSearchField(),
           const SizedBox(height: 12),
           _buildCategoryFilters(),
-          const SizedBox(height: 20),
-          _buildStorageSummary(total),
-          const SizedBox(height: 12),
+          const Divider(height: AppSpacing.lg, color: AppColors.border),
           if (documents.isEmpty)
             _buildEmptyState(total)
           else
@@ -132,204 +132,91 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 onTap: () => _showPreview(document),
                 onAction: (action) => _handleAction(action, document),
               ),
-              const SizedBox(height: 12),
             ],
-          const SizedBox(height: 12),
-          Center(
-            child: Text(
-              store.isConnected
-                  ? 'Metadata akun dari server.'
-                  : 'Metadata disimpan lokal. File PDF/DOCX belum diunggah.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: AppColors.gray),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            store.isConnected
+                ? 'Metadata akun dari server. File belum diunggah.'
+                : 'Metadata disimpan lokal. File PDF/DOCX belum diunggah.',
+            style: AppTypography.caption,
           ),
         ],
       );
     },
   );
 
-  Widget _buildHeader(int total) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
+  Widget _buildHeader(int total) => DestinationHeader(
+    title: 'Dokumen Saya',
+    subtitle: '$total dokumen tercatat',
+    action: Tooltip(
+      message: 'Tambah dokumen',
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: FilledButton(
+          key: const ValueKey('documents-add'),
+          onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
+          style: FilledButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 48),
+            backgroundColor: AppColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.button),
+            ),
+          ),
+          child: const Icon(Icons.add, size: 22),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildSearchField() => TextField(
+    key: const ValueKey('documents-search'),
+    controller: _searchController,
+    onChanged: (value) => setState(() => _query = value),
+    textInputAction: TextInputAction.search,
+    style: const TextStyle(fontSize: 12, color: AppColors.navy),
+    decoration: InputDecoration(
+      hintText: 'Cari CV, portofolio, versi...',
+      hintStyle: const TextStyle(fontSize: 12, color: AppColors.gray),
+      prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.gray),
+      suffixIcon: _query.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Hapus pencarian',
+              onPressed: () {
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+              icon: const Icon(Icons.close, size: 17),
+            ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+    ),
+  );
+
+  Widget _buildCategoryFilters() => Wrap(
+    spacing: 4,
     children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Dokumen Saya',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontFamily: AppTypography.headingFamily,
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: AppColors.navy,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '$total berkas tersimpan untuk lamaran',
-              style: const TextStyle(fontSize: 11, color: AppColors.gray),
-            ),
-          ],
-        ),
+      _FilterChip(
+        key: const ValueKey('documents-filter-all'),
+        label: 'Semua',
+        selected: _selectedCategory == null,
+        onTap: () => setState(() => _selectedCategory = null),
       ),
-      const SizedBox(width: 12),
-      Tooltip(
-        message: 'Tambah dokumen',
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: FilledButton(
-            key: const ValueKey('documents-add'),
-            onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
-            style: FilledButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: const Icon(Icons.add, size: 24),
-          ),
-        ),
-      ),
-    ],
-  );
-
-  Widget _buildSearchField() => SizedBox(
-    height: 48,
-    child: TextField(
-      key: const ValueKey('documents-search'),
-      controller: _searchController,
-      onChanged: (value) => setState(() => _query = value),
-      textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 12, color: AppColors.navy),
-      decoration: InputDecoration(
-        hintText: 'Cari CV, portofolio, versi...',
-        hintStyle: const TextStyle(fontSize: 12, color: AppColors.gray),
-        prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.gray),
-        suffixIcon: _query.isEmpty
-            ? null
-            : IconButton(
-                tooltip: 'Hapus pencarian',
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _query = '');
-                },
-                icon: const Icon(Icons.close, size: 17),
-              ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-        filled: true,
-        fillColor: AppColors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary),
-        ),
-      ),
-    ),
-  );
-
-  Widget _buildCategoryFilters() => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
+      for (final category in DocumentCategory.values)
         _FilterChip(
-          key: const ValueKey('documents-filter-all'),
-          label: 'Semua',
-          selected: _selectedCategory == null,
-          onTap: () => setState(() => _selectedCategory = null),
+          key: ValueKey('documents-filter-${category.name}'),
+          label: category.label,
+          selected: _selectedCategory == category,
+          onTap: () => setState(() => _selectedCategory = category),
         ),
-        const SizedBox(width: 6),
-        for (final category in DocumentCategory.values) ...[
-          _FilterChip(
-            key: ValueKey('documents-filter-${category.name}'),
-            label: category.label,
-            selected: _selectedCategory == category,
-            onTap: () => setState(() => _selectedCategory = category),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ],
-    ),
-  );
-
-  Widget _buildStorageSummary(int total) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    decoration: BoxDecoration(
-      color: AppColors.primaryLight,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(
-            Icons.folder_open_outlined,
-            size: 17,
-            color: AppColors.primary,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Penyimpanan Berkas',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                store.isConnected
-                    ? '$total metadata dokumen akun'
-                    : '$total metadata dokumen tersimpan lokal',
-                style: const TextStyle(fontSize: 11, color: AppColors.gray),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(AppRadius.chip),
-          ),
-          child: const Text(
-            'PDF/DOCX',
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primaryDark,
-            ),
-          ),
-        ),
-      ],
-    ),
+    ],
   );
 
   Widget _buildEmptyState(int total) {
     final hasFilter = _query.trim().isNotEmpty || _selectedCategory != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 34),
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: EmptyState(
         message: hasFilter
             ? 'Tidak ada dokumen yang cocok dengan pencarian atau filter.'
@@ -387,7 +274,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       enableDrag: false,
       showDragHandle: false,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
       ),
       builder: (context) => _DocumentFormSheet(
         document: current,
@@ -671,10 +560,10 @@ class _FilterChip extends StatelessWidget {
             heightFactor: 1,
             child: Ink(
               decoration: ShapeDecoration(
-                color: selected ? AppColors.primary : AppColors.white,
-                shape: StadiumBorder(
-                  side: BorderSide(
-                    color: selected ? AppColors.primary : AppColors.border,
+                color: selected ? AppColors.primaryLight : Colors.transparent,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(AppRadius.button),
                   ),
                 ),
               ),
@@ -688,7 +577,7 @@ class _FilterChip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: selected ? AppColors.white : AppColors.gray,
+                    color: selected ? AppColors.primaryDark : AppColors.gray,
                   ),
                 ),
               ),
@@ -716,163 +605,90 @@ class _DocumentCard extends StatelessWidget {
   final bool allowWrites;
   final bool allowEdits;
 
-  Color get _iconBackground => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primaryLight,
-    DocumentCategory.portfolio => AppColors.peachTint,
-  };
-
-  Color get _iconColor => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primary,
-    DocumentCategory.portfolio => const Color(0xFFFF9A55),
-  };
-
   @override
   Widget build(BuildContext context) => Material(
     color: AppColors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: AppColors.border),
-    ),
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: _iconBackground,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.description_outlined,
-                    size: 20,
-                    color: _iconColor,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          document.title,
-                          key: ValueKey('document-title-${document.id}'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.navy,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.description_outlined,
+                size: 20,
+                color: AppColors.gray,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        document.title,
+                        key: ValueKey('document-title-${document.id}'),
+                        style: AppTypography.section,
+                      ),
+                      Text(document.fileName, style: AppTypography.body),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            document.category.label,
+                            style: AppTypography.label,
                           ),
-                        ),
-                        const SizedBox(height: 5),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(4),
+                          Text(
+                            'v${document.version}',
+                            style: AppTypography.caption,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              'v${document.version}',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.gray,
-                              ),
-                            ),
+                          Text(
+                            formatDocumentDate(document.updatedAt),
+                            style: AppTypography.caption,
                           ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          document.fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.gray,
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                PopupMenuButton<_DocumentAction>(
-                  key: ValueKey('document-menu-${document.id}'),
-                  tooltip: 'Aksi dokumen',
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.more_vert,
-                    size: 20,
-                    color: AppColors.gray,
+              ),
+              PopupMenuButton<_DocumentAction>(
+                key: ValueKey('document-menu-${document.id}'),
+                tooltip: 'Aksi dokumen',
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.more_vert,
+                  size: 20,
+                  color: AppColors.gray,
+                ),
+                onSelected: onAction,
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: _DocumentAction.preview,
+                    child: Text('Lihat metadata'),
                   ),
-                  onSelected: onAction,
-                  itemBuilder: (context) => [
+                  if (allowEdits)
                     const PopupMenuItem(
-                      value: _DocumentAction.preview,
-                      child: Text('Lihat metadata'),
+                      value: _DocumentAction.edit,
+                      child: Text('Edit metadata'),
                     ),
-                    if (allowEdits)
-                      const PopupMenuItem(
-                        value: _DocumentAction.edit,
-                        child: Text('Edit metadata'),
-                      ),
-                    if (allowWrites)
-                      const PopupMenuItem(
-                        value: _DocumentAction.delete,
-                        child: Text('Hapus dokumen'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              runSpacing: 8,
-              spacing: 12,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(AppRadius.chip),
-                  ),
-                  child: Text(
-                    document.category.label,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
+                  if (allowWrites)
+                    const PopupMenuItem(
+                      value: _DocumentAction.delete,
+                      child: Text('Hapus dokumen'),
                     ),
-                  ),
-                ),
-                Text(
-                  formatDocumentDate(document.updatedAt),
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(fontSize: 10, color: AppColors.gray),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),

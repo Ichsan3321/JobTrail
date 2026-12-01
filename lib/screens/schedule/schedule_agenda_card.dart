@@ -39,7 +39,7 @@ class ScheduleAgendaCard extends StatelessWidget {
   final Listenable availability;
   final String actionsNote;
 
-  /// Elapsed agendas are shown dimmed, not hidden.
+  /// Elapsed agendas retain their actions and use neutral, readable text.
   final bool isPast;
 
   /// Agenda types reuse the locked GSM status tokens (AGENTS.md §6).
@@ -63,12 +63,12 @@ class ScheduleAgendaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = typeForeground(agenda.type);
+    final foreground = isPast ? AppColors.gray : typeForeground(agenda.type);
     final card = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 48,
+          width: MediaQuery.textScalerOf(context).scale(48).clamp(48.0, 80.0),
           child: Padding(
             padding: const EdgeInsets.only(top: 14),
             child: Column(
@@ -79,7 +79,10 @@ class ScheduleAgendaCard extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     ScheduleFormat.timeWib(agenda.scheduledAt),
-                    style: _style(15, weight: FontWeight.w700),
+                    style: AppTypography.metric.copyWith(
+                      fontSize: 16,
+                      color: isPast ? AppColors.gray : AppColors.primaryDark,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -92,11 +95,7 @@ class ScheduleAgendaCard extends StatelessWidget {
         Expanded(
           child: Material(
             color: AppColors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
+            shape: const Border(bottom: BorderSide(color: AppColors.border)),
             child: InkWell(
               key: ValueKey('agenda-${agenda.id}'),
               onTap: onTap,
@@ -111,38 +110,10 @@ class ScheduleAgendaCard extends StatelessWidget {
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: typeBackground(agenda.type),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.chip,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.circle,
-                                    size: 6,
-                                    color: foreground,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      agenda.type.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: _style(
-                                        11,
-                                        color: foreground,
-                                        weight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                            child: Text(
+                              agenda.type.label,
+                              style: AppTypography.section.copyWith(
+                                color: foreground,
                               ),
                             ),
                           ),
@@ -150,22 +121,9 @@ class ScheduleAgendaCard extends StatelessWidget {
                         _menu(),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    // Model has no agenda title yet: fall back to type label.
-                    Text(
-                      agenda.type.label,
-                      style: _style(15, weight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       '${application.company} · ${application.position}',
-                      style: _style(12, color: AppColors.gray),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.border,
+                      style: AppTypography.body,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Row(
@@ -174,16 +132,16 @@ class ScheduleAgendaCard extends StatelessWidget {
                         const Padding(
                           padding: EdgeInsets.only(top: 1),
                           child: Icon(
-                            Icons.videocam_outlined,
-                            size: 14,
-                            color: AppColors.primary,
+                            Icons.place_outlined,
+                            size: 16,
+                            color: AppColors.gray,
                           ),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             agenda.locationOrLink,
-                            style: _style(12, weight: FontWeight.w600),
+                            style: AppTypography.caption,
                           ),
                         ),
                       ],
@@ -197,9 +155,9 @@ class ScheduleAgendaCard extends StatelessWidget {
       ],
     );
     if (!isPast) return card;
-    return Opacity(
+    return Semantics(
       key: ValueKey('agenda-past-${agenda.id}'),
-      opacity: 0.55,
+      label: 'Agenda telah lewat',
       child: card,
     );
   }
@@ -235,7 +193,7 @@ class ScheduleAgendaCard extends StatelessWidget {
       side: const BorderSide(color: AppColors.border),
     ),
     icon: const Icon(Icons.more_vert, size: 20, color: AppColors.gray),
-    style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+    style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     onSelected: (action) => switch (action) {
       _AgendaAction.edit => onEdit(),
       _AgendaAction.delete => onDelete(),

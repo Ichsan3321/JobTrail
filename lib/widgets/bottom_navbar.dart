@@ -9,8 +9,10 @@ class BottomNavbar extends StatelessWidget {
     required this.selectedTab,
     required this.onSelected,
   });
+
   final AppTab selectedTab;
   final ValueChanged<AppTab> onSelected;
+
   static const _labels = ['Beranda', 'Board', 'Jadwal', 'Dokumen', 'Statistik'];
   static const _icons = [
     Icons.grid_view_outlined,
@@ -19,64 +21,134 @@ class BottomNavbar extends StatelessWidget {
     Icons.description_outlined,
     Icons.bar_chart,
   ];
+
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      border: Border(
-        top: BorderSide(color: Theme.of(context).colorScheme.outline),
-      ),
-    ),
+  Widget build(BuildContext context) => Material(
+    color: AppColors.white,
+    shape: const Border(top: BorderSide(color: AppColors.border)),
     child: SafeArea(
       top: false,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final tab in AppTab.values)
-            Expanded(
-              child: Semantics(
-                selected: selectedTab == tab,
-                button: true,
-                child: InkWell(
-                  key: ValueKey('nav-${tab.name}'),
-                  onTap: () => onSelected(tab),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 2,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _icons[tab.index],
-                            size: 22,
-                            color: selectedTab == tab
-                                ? AppColors.primary
-                                : AppColors.gray,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _labels[tab.index],
-                            textAlign: TextAlign.center,
-                            style: AppTypography.label.copyWith(
-                              fontSize: 10,
-                              color: selectedTab == tab
-                                  ? AppColors.primary
-                                  : AppColors.gray,
-                            ),
-                          ),
-                        ],
+      child: Align(
+        heightFactor: 1,
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppLayout.navWidth),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final style = AppTypography.label.copyWith(
+                fontSize: constraints.maxWidth < 420 ? 11 : 12,
+              );
+              final textScaler = MediaQuery.textScalerOf(context);
+              final textDirection = Directionality.of(context);
+              final standardSize =
+                  textScaler.scale(12) <= 12 && constraints.maxWidth >= 320;
+              final fits =
+                  standardSize ||
+                  _labels.every((label) {
+                    final width = TextPainter.computeWidth(
+                      text: TextSpan(text: label, style: style),
+                      textDirection: textDirection,
+                      textScaler: textScaler,
+                    );
+                    return width + 8 <= constraints.maxWidth / _labels.length;
+                  });
+              final columns = fits ? _labels.length : 3;
+              final tabWidth = (constraints.maxWidth / columns).floorToDouble();
+
+              return Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final tab in AppTab.values)
+                    SizedBox(
+                      width: tabWidth,
+                      child: _TabTarget(
+                        tab: tab,
+                        icon: _icons[tab.index],
+                        label: _labels[tab.index],
+                        style: style,
+                        selected: selectedTab == tab,
+                        onTap: () => onSelected(tab),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+                ],
+              );
+            },
+          ),
+        ),
       ),
     ),
   );
+}
+
+class _TabTarget extends StatelessWidget {
+  const _TabTarget({
+    required this.tab,
+    required this.icon,
+    required this.label,
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppTab tab;
+  final IconData icon;
+  final String label;
+  final TextStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primaryDark : AppColors.gray;
+    final radius = BorderRadius.circular(AppRadius.button);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        key: ValueKey('nav-${tab.name}'),
+        onTap: onTap,
+        borderRadius: radius,
+        focusColor: Colors.transparent,
+        child: Builder(
+          builder: (context) {
+            final focused = Focus.of(context).hasFocus;
+            return ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ColoredBox(
+                      color: selected
+                          ? AppColors.primaryDark
+                          : Colors.transparent,
+                      child: const SizedBox(width: 18, height: 2),
+                    ),
+                    const SizedBox(height: 3),
+                    Icon(icon, size: 20, color: color),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      softWrap: false,
+                      style: style.copyWith(
+                        color: color,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : style.fontWeight,
+                        decoration: focused ? TextDecoration.underline : null,
+                        decorationColor: AppColors.navy,
+                        decorationThickness: 2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

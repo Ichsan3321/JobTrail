@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_repository.dart';
@@ -155,7 +157,7 @@ class _BoardScreenState extends State<BoardScreen> {
       final visible = _visible(all);
       return ListView(
         key: const ValueKey('S02'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, AppSpacing.xl),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.xl),
         children: [
           _Header(
             onAdd: widget.store.canAddApplication
@@ -208,7 +210,6 @@ class _BoardScreenState extends State<BoardScreen> {
                 ),
                 onTap: () => _openPreview(app.id),
               ),
-              const SizedBox(height: AppSpacing.sm),
             ],
         ],
       );
@@ -288,9 +289,6 @@ TextStyle _jakarta(double size, FontWeight weight, Color color) => TextStyle(
   color: color,
 );
 
-/// Placeholder text color from Figma search field (not a GSM token).
-const _placeholderColor = Color(0xFF7A8199);
-
 /// Distribution bar/legend colors per Figma 173:1869. Test/Psikotes uses a
 /// distinct orange in the bar only, so it is distinguishable from Screening.
 Color _barColor(RecruitmentStatus status) => status == RecruitmentStatus.test
@@ -302,93 +300,37 @@ class _Header extends StatelessWidget {
   final VoidCallback? onAdd;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const _Logo(),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Board Lamaran',
-              style: _jakarta(20, FontWeight.w800, AppColors.navy),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Pantau status setiap lamaranmu',
-              style: _jakarta(12, FontWeight.w400, AppColors.gray),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Tooltip(
-        message: onAdd == null
-            ? 'Tambah lamaran belum tersedia'
-            : 'Tambah Lamaran',
-        child: Semantics(
-          button: true,
-          enabled: onAdd != null,
-          label: 'Tambah Lamaran',
-          onTap: onAdd,
-          excludeSemantics: true,
-          child: Material(
-            color: onAdd == null ? AppColors.border : AppColors.primary,
+  Widget build(BuildContext context) => DestinationHeader(
+    title: 'Board Lamaran',
+    subtitle: 'Pencarian dan status seleksi',
+    action: Tooltip(
+      message: onAdd == null
+          ? 'Tambah lamaran belum tersedia'
+          : 'Tambah Lamaran',
+      child: Semantics(
+        button: true,
+        enabled: onAdd != null,
+        label: 'Tambah Lamaran',
+        onTap: onAdd,
+        excludeSemantics: true,
+        child: Material(
+          color: onAdd == null ? AppColors.border : AppColors.primary,
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          child: InkWell(
+            key: const ValueKey('board-add'),
             borderRadius: BorderRadius.circular(AppRadius.button),
-            child: InkWell(
-              key: const ValueKey('board-add'),
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              onTap: onAdd,
-              child: SizedBox(
-                width: kMinInteractiveDimension,
-                height: kMinInteractiveDimension,
-                child: Icon(
-                  Icons.add,
-                  color: onAdd == null ? AppColors.gray : AppColors.white,
-                  size: 22,
-                ),
+            onTap: onAdd,
+            child: SizedBox(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+              child: Icon(
+                Icons.add,
+                color: onAdd == null ? AppColors.gray : AppColors.white,
+                size: 22,
               ),
             ),
           ),
         ),
-      ),
-    ],
-  );
-}
-
-/// Same official logo assets and composition as S01 Home.
-class _Logo extends StatelessWidget {
-  const _Logo();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'JobTrail',
-    image: true,
-    child: SizedBox(
-      width: 40,
-      height: 40,
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/home/logo-background.png'),
-          ),
-          Positioned(
-            left: 20.3,
-            top: 8.3,
-            width: 6.4,
-            height: 6.4,
-            child: Image.asset('assets/home/logo-dot.png'),
-          ),
-          Positioned(
-            left: 13,
-            top: 16,
-            width: 12,
-            height: 17,
-            child: Image.asset('assets/home/logo-letter.png'),
-          ),
-        ],
       ),
     ),
   );
@@ -412,7 +354,7 @@ class _SearchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      borderSide: const BorderSide(color: AppColors.border),
+      borderSide: const BorderSide(color: AppColors.controlOutline),
     );
     return Row(
       children: [
@@ -428,7 +370,7 @@ class _SearchRow extends StatelessWidget {
               filled: true,
               fillColor: AppColors.white,
               hintText: 'Cari perusahaan atau posisi...',
-              hintStyle: _jakarta(13, FontWeight.w400, _placeholderColor),
+              hintStyle: AppTypography.body.copyWith(color: AppColors.muted),
               prefixIcon: const Icon(
                 Icons.search,
                 size: 18,
@@ -465,7 +407,10 @@ class _SearchRow extends StatelessWidget {
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(
-                borderSide: const BorderSide(color: AppColors.primary),
+                borderSide: const BorderSide(
+                  color: AppColors.primaryDark,
+                  width: 2,
+                ),
               ),
             ),
           ),
@@ -511,34 +456,52 @@ class _StatusPills extends StatelessWidget {
   final ValueChanged<RecruitmentStatus?> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        _HitArea(
-          key: const ValueKey('board-pill-all'),
-          onTap: () => onSelected(null),
-          child: _Pill(
-            label: 'Semua',
-            count: total,
-            active: selected == null,
-            onTap: () => onSelected(null),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact =
+          constraints.maxWidth <= 360 &&
+          MediaQuery.textScalerOf(context).scale(12) <= 15;
+      final stackCounts = compact && constraints.maxWidth <= 300;
+      final filters = [
+        _option(null, 'Semua', total, compact, stackCounts),
+        for (final status in RecruitmentStatus.values)
+          _option(status, status.label, counts[status] ?? 0, compact, stackCounts),
+      ];
+      if (!compact) return Wrap(spacing: 4, children: filters);
+      return Column(
+        children: [
+          Row(
+            children: [
+              for (final (i, width) in [20, 20, 26, 34].indexed)
+                Expanded(flex: width, child: filters[i]),
+            ],
           ),
-        ),
-        for (final status in RecruitmentStatus.values) ...[
-          const SizedBox(width: AppSpacing.xs),
-          _HitArea(
-            key: ValueKey('board-pill-${status.name}'),
-            onTap: () => onSelected(status),
-            child: _Pill(
-              label: status.label,
-              count: counts[status] ?? 0,
-              active: selected == status,
-              onTap: () => onSelected(status),
-            ),
+          Row(
+            children: [
+              for (final filter in filters.skip(4)) Expanded(child: filter),
+            ],
           ),
         ],
-      ],
+      );
+    },
+  );
+
+  Widget _option(
+    RecruitmentStatus? status,
+    String label,
+    int count,
+    bool compact,
+    bool stackCount,
+  ) => _HitArea(
+    key: ValueKey('board-pill-${status?.name ?? 'all'}'),
+    onTap: () => onSelected(status),
+    child: _Pill(
+      label: label,
+      count: count,
+      active: selected == status,
+      onTap: () => onSelected(status),
+      compact: compact,
+      stackCount: stackCount,
     ),
   );
 }
@@ -549,46 +512,60 @@ class _Pill extends StatelessWidget {
     required this.count,
     required this.active,
     required this.onTap,
+    required this.compact,
+    required this.stackCount,
   });
   final String label;
   final int count;
   final bool active;
+  final bool compact;
+  final bool stackCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final foreground = active ? AppColors.white : AppColors.navy;
+    final foreground = active ? AppColors.primaryDark : AppColors.gray;
+    final statusLabel = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: _jakarta(compact ? 11 : 12, FontWeight.w600, foreground),
+    );
+    final statusCount = Text(
+      '$count',
+      style: AppTypography.caption.copyWith(
+        color: foreground,
+        fontSize: compact ? 11 : null,
+      ),
+    );
     return Semantics(
       selected: active,
       button: true,
       child: Material(
-        color: active ? AppColors.primary : AppColors.white,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
-        ),
+        color: active ? AppColors.primaryLight : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.button),
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          borderRadius: BorderRadius.circular(AppRadius.button),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 36),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(label, style: _jakarta(13, FontWeight.w700, foreground)),
-                  const SizedBox(width: 6),
-                  Opacity(
-                    opacity: 0.8,
-                    child: Text(
-                      '$count',
-                      style: _jakarta(13, FontWeight.w600, foreground),
-                    ),
-                  ),
-                ],
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 2 : 5,
+                vertical: 6,
               ),
+              child: stackCount
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [statusLabel, statusCount],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: statusLabel),
+                        SizedBox(width: compact ? 2 : 4),
+                        statusCount,
+                      ],
+                    ),
             ),
           ),
         ),
@@ -622,30 +599,15 @@ class _SummaryCard extends StatelessWidget {
     final waiting = _count(RecruitmentStatus.applied);
     return Container(
       key: const ValueKey('board-summary'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.work_outline,
-                  size: 20,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -653,7 +615,7 @@ class _SummaryCard extends StatelessWidget {
                     Text(
                       '$total lamaran tercatat',
                       key: const ValueKey('board-total'),
-                      style: _jakarta(15, FontWeight.w800, AppColors.navy),
+                      style: AppTypography.section,
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -685,7 +647,12 @@ class _SummaryCard extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 12, right: 10),
                       decoration: const ShapeDecoration(
                         color: AppColors.white,
-                        shape: StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(AppRadius.button),
+                          ),
+                          side: BorderSide(color: AppColors.border),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -715,36 +682,10 @@ class _SummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          _DistributionBar(counts: counts, total: total),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: 4,
-            children: [
-              for (final status in RecruitmentStatus.values)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: _barColor(status),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        '${status.label} ${_count(status)}',
-                        style: _jakarta(11, FontWeight.w600, AppColors.navy),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
+          if (total > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _DistributionBar(counts: counts, total: total),
+          ],
         ],
       ),
     );
@@ -765,8 +706,8 @@ class _DistributionBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.chip),
       child: Container(
-        height: 10,
-        color: AppColors.white,
+        height: 4,
+        color: AppColors.border,
         child: total == 0
             ? null
             : Row(
@@ -799,172 +740,119 @@ class _BoardApplicationCard extends StatelessWidget {
   final Agenda? agenda;
   final VoidCallback onTap;
 
-  String get _initials {
-    final words = application.company
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .take(2);
-    return words.map((word) => word[0].toUpperCase()).join();
-  }
-
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      side: const BorderSide(color: AppColors.border),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _AdaptiveCardRow(
+  Widget build(BuildContext context) {
+    final company = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(application.company, style: AppTypography.section),
+        Text(application.position, style: AppTypography.body),
+      ],
+    );
+    final location = Text(
+      '${application.location} · ${application.workType.label}',
+      style: AppTypography.caption.copyWith(color: AppColors.gray),
+    );
+    final status = _CardStatusChip(status: application.status);
+    final date = Text(
+      _formatDate(application.appliedAt),
+      style: AppTypography.caption.copyWith(color: AppColors.gray),
+    );
+    return Material(
+      color: AppColors.white,
+      child: InkWell(
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _initials,
-                    style: _jakarta(13, FontWeight.w800, AppColors.primaryDark),
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth >= AppLayout.twoColumnWidth &&
+                        MediaQuery.textScalerOf(context).scale(14) <= 21) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: company),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(flex: 3, child: location),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            flex: 2,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: status,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            flex: 2,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: date,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        company,
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [status, location, date],
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                if (agenda != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
                     children: [
-                      Text(
-                        application.company,
-                        style: _jakarta(15, FontWeight.w700, AppColors.navy),
+                      const Icon(
+                        Icons.event_outlined,
+                        size: 16,
+                        color: AppColors.primaryDark,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${application.location} · ${application.workType.label}',
-                        style: _jakarta(12, FontWeight.w400, AppColors.gray),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          _formatAgenda(agenda!),
+                          style: AppTypography.label.copyWith(
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                _CardStatusChip(status: application.status),
+                ],
               ],
             ),
-            if (agenda != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_today_outlined,
-                      size: 16,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        _formatAgenda(agenda!),
-                        style: _jakarta(12, FontWeight.w600, AppColors.navy),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(height: 1, thickness: 1, color: AppColors.border),
-            const SizedBox(height: AppSpacing.sm),
-            _AdaptiveCardRow(
-              children: [
-                Expanded(
-                  child: Text(
-                    application.position,
-                    style: _jakarta(13, FontWeight.w700, AppColors.navy),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  _formatDate(application.appliedAt),
-                  style: _jakarta(12, FontWeight.w400, AppColors.gray),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Card-sized chip per Figma StatusChip (172:1810); colors from shared GSM
-/// extension. Propose upstreaming this variant to the shared StatusChip.
 class _CardStatusChip extends StatelessWidget {
   const _CardStatusChip({required this.status});
   final RecruitmentStatus status;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: ShapeDecoration(
-      color: status.background,
-      shape: const StadiumBorder(),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: status.foreground,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            status.label,
-            style: _jakarta(11, FontWeight.w700, status.foreground),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-// Preserve compact cards at normal text sizes; stack constrained content.
-class _AdaptiveCardRow extends StatelessWidget {
-  const _AdaptiveCardRow({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (MediaQuery.textScalerOf(context).scale(12) <= 16) {
-        return Row(children: children);
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final child in children) child is Expanded ? child.child : child,
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context) =>
+      StatusChip(status: status, showDot: true);
 }

@@ -118,6 +118,33 @@ double _textContrast(Color foreground, Color background) =>
     (foreground.computeLuminance() + .05);
 
 void main() {
+  testWidgets('form footer remains reachable above a mobile keyboard', (
+    tester,
+  ) async {
+    final store = _emptyStore();
+    addTearDown(store.dispose);
+    final navigation = await _mount(
+      tester,
+      store,
+      viewport: const Size(320, 640),
+      textScale: 1.5,
+    );
+    addTearDown(navigation.dispose);
+    await _openAdd(tester);
+    await tester.showKeyboard(find.byType(TextFormField).first);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    for (final label in ['Batal', 'Simpan Lamaran']) {
+      final action = find.text(label);
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(action).dy, lessThan(380));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   test('light Material 3 roles match the JobTrail palette', () {
     final theme = AppTheme.light;
     final colors = theme.colorScheme;
@@ -204,7 +231,7 @@ void main() {
         final input = tester.widget<InputDecorator>(
           find.byType(InputDecorator).first,
         );
-        expect(input.decoration.fillColor, colors.surfaceContainer);
+        expect(input.decoration.fillColor, colors.surface);
         expect(input.decoration.errorBorder!.borderSide.color, colors.error);
         expect(
           input.decoration.focusedErrorBorder!.borderSide.color,
