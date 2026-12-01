@@ -22,7 +22,7 @@ abstract final class AppTheme {
       visualDensity: VisualDensity.standard,
       fontFamily: AppTypography.bodyFamily,
       focusColor: AppColors.primaryLight,
-      hoverColor: const Color(0x0F4343C9),
+      hoverColor: const Color(0x123B32AA),
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
         onPrimary: AppColors.white,
@@ -120,7 +120,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colors.surface,
+        fillColor: colors.surfaceContainerLow,
         hintStyle: AppTypography.body.copyWith(color: AppColors.muted),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.button),
@@ -139,10 +139,17 @@ abstract final class AppTheme {
         indicatorColor: colors.primaryContainer,
         labelTextStyle: const WidgetStatePropertyAll(AppTypography.label),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          side: const BorderSide(color: AppColors.border),
+        ),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         modalBackgroundColor: colors.surface,
         constraints: const BoxConstraints(maxWidth: AppLayout.sheetWidth),
-        modalBarrierColor: const Color(0x801E2A4A),
+        modalBarrierColor: const Color(0x80181A35),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),

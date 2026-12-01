@@ -49,7 +49,9 @@ class DestinationHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: AppTypography.caption.copyWith(color: AppColors.gray),
+                  style: AppTypography.label.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -72,8 +74,8 @@ class _JobTrailMark extends StatelessWidget {
     label: 'JobTrail',
     image: true,
     child: SizedBox(
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       child: Stack(
         children: [
           ClipRRect(
@@ -81,17 +83,17 @@ class _JobTrailMark extends StatelessWidget {
             child: Image.asset('assets/home/logo-background.png'),
           ),
           Positioned(
-            left: 20.3,
-            top: 8.3,
-            width: 6.4,
-            height: 6.4,
+            left: 22.3,
+            top: 9.1,
+            width: 7,
+            height: 7,
             child: Image.asset('assets/home/logo-dot.png'),
           ),
           Positioned(
-            left: 13,
-            top: 16,
-            width: 12,
-            height: 17,
+            left: 14.3,
+            top: 17.6,
+            width: 13.2,
+            height: 18.7,
             child: Image.asset('assets/home/logo-letter.png'),
           ),
         ],

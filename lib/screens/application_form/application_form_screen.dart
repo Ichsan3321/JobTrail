@@ -39,13 +39,13 @@ enum _CreateSnapshotState { unseen, observed, removed }
 class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   // The palette follows JobTrail's shared GSM. Move these to AppTokens only
   // after coordinating with the owner of the shared theme.
-  static const _navy = Color(0xFF1E2A4A);
-  static const _gray = Color(0xFF5A6380);
-  static const _primary = Color(0xFF5B5BF0);
-  static const _primaryDark = Color(0xFF4343C9);
-  static const _primaryLight = Color(0xFFEEEEFF);
-  static const _background = Color(0xFFF7F7FC);
-  static const _border = Color(0xFFE4E4F0);
+  static const _navy = AppColors.navy;
+  static const _gray = AppColors.gray;
+  static const _primary = AppColors.primary;
+  static const _primaryDark = AppColors.primaryDark;
+  static const _primaryLight = AppColors.primaryLight;
+  static const _background = AppColors.background;
+  static const _border = AppColors.border;
 
   ColorScheme get _colors => Theme.of(context).colorScheme;
 
@@ -844,7 +844,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         prefixIcon: Icon(icon, size: 18, color: _gray),
         prefixIconConstraints: const BoxConstraints(minWidth: 43),
         filled: true,
-        fillColor: _colors.surface,
+        fillColor: AppColors.surfaceLow,
         contentPadding: const EdgeInsets.symmetric(
           vertical: 13,
           horizontal: 14,
@@ -938,7 +938,17 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: AppTypography.section),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(
+                left: BorderSide(color: AppColors.primary, width: 3),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.sm),
+              child: Text(title, style: AppTypography.section),
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           ...children,
         ],
@@ -1321,7 +1331,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       );
     }
 
-    final scaledTitleHeight = MediaQuery.textScalerOf(context).scale(32);
+    final scaledTitleHeight = MediaQuery.textScalerOf(context).scale(34);
     final titleMayWrap =
         scaledTitleHeight > 40 && MediaQuery.sizeOf(context).width < 520;
 
@@ -1338,7 +1348,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             key: const ValueKey('S04'),
             backgroundColor: AppColors.white,
             appBar: AppBar(
-              backgroundColor: AppColors.white,
+              backgroundColor: AppColors.primaryLight,
               elevation: 0,
               surfaceTintColor: Colors.transparent,
               toolbarHeight: titleMayWrap ? scaledTitleHeight * 2 + 8 : 64,
