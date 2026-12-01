@@ -108,18 +108,11 @@ class _TabTarget extends StatelessWidget {
         key: ValueKey('nav-${tab.name}'),
         onTap: onTap,
         borderRadius: radius,
+        focusColor: Colors.transparent,
         child: Builder(
-          builder: (context) => DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: Focus.of(context).hasFocus
-                    ? AppColors.primaryDark
-                    : Colors.transparent,
-                width: 2,
-              ),
-              borderRadius: radius,
-            ),
-            child: ConstrainedBox(
+          builder: (context) {
+            final focused = Focus.of(context).hasFocus;
+            return ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -139,13 +132,21 @@ class _TabTarget extends StatelessWidget {
                       label,
                       textAlign: TextAlign.center,
                       softWrap: false,
-                      style: style.copyWith(color: color),
+                      style: style.copyWith(
+                        color: color,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : style.fontWeight,
+                        decoration: focused ? TextDecoration.underline : null,
+                        decorationColor: AppColors.navy,
+                        decorationThickness: 2,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

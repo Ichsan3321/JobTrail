@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/activity_streak.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
@@ -861,107 +863,56 @@ class _HomeScreenState extends State<HomeScreen> {
               key: const ValueKey('home-content'),
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
               children: [
-                Row(
-                  children: [
-                    if (widget.onAccountPressed != null)
-                      IconButton.filledTonal(
-                        tooltip: 'Buka menu akun',
-                        onPressed: widget.onAccountPressed,
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          backgroundColor: AppColors.primaryLight,
-                          foregroundColor: AppColors.primary,
-                        ),
-                        icon: widget.displayName == null
-                            ? const Icon(Icons.person_outline_rounded)
-                            : ExcludeSemantics(
-                                child: Text(
-                                  widget.displayName!.characters.first
-                                      .toUpperCase(),
-                                  style: _text(
-                                    18,
-                                    color: AppColors.primary,
-                                    bold: true,
+                DestinationHeader(
+                  title: 'Beranda',
+                  subtitle: widget.displayName ?? 'Ringkasan lamaran',
+                  leading: widget.onAccountPressed == null
+                      ? null
+                      : IconButton.filledTonal(
+                          tooltip: 'Buka menu akun',
+                          onPressed: widget.onAccountPressed,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            backgroundColor: AppColors.primaryLight,
+                            foregroundColor: AppColors.primary,
+                          ),
+                          icon: widget.displayName == null
+                              ? const Icon(Icons.person_outline_rounded)
+                              : ExcludeSemantics(
+                                  child: Text(
+                                    widget.displayName!.characters.first
+                                        .toUpperCase(),
+                                    style: _text(
+                                      18,
+                                      color: AppColors.primary,
+                                      bold: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                      )
-                    else
-                      Semantics(
-                        label: 'JobTrail',
-                        image: true,
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Stack(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  'assets/home/logo-background.png',
-                                ),
-                              ),
-                              Positioned(
-                                left: 20.3,
-                                top: 8.3,
-                                width: 6.4,
-                                height: 6.4,
-                                child: Image.asset('assets/home/logo-dot.png'),
-                              ),
-                              Positioned(
-                                left: 13,
-                                top: 16,
-                                width: 12,
-                                height: 17,
-                                child: Image.asset(
-                                  'assets/home/logo-letter.png',
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Beranda', style: AppTypography.heading),
-                          _label(
-                            widget.displayName == null
-                                ? 'Ringkasan lamaran'
-                                : widget.displayName!,
-                            12,
-                            color: AppColors.gray,
-                          ),
-                        ],
-                      ),
+                  action: IconButton(
+                    tooltip: 'Notifikasi',
+                    onPressed: notifications,
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.border),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Notifikasi',
-                      onPressed: notifications,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: AppColors.border),
-                      ),
-                      icon: Stack(
-                        children: [
-                          const Icon(Icons.notifications_outlined, size: 22),
-                          if (store.agendas.any((a) => !_read.contains(a.id)))
-                            const Positioned(
-                              right: 0,
-                              top: 0,
-                              child: Icon(
-                                Icons.circle,
-                                size: 6,
-                                color: AppColors.peach,
-                              ),
+                    icon: Stack(
+                      children: [
+                        const Icon(Icons.notifications_outlined, size: 22),
+                        if (store.agendas.any((a) => !_read.contains(a.id)))
+                          const Positioned(
+                            right: 0,
+                            top: 0,
+                            child: Icon(
+                              Icons.circle,
+                              size: 6,
+                              color: AppColors.peach,
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 if (MediaQuery.sizeOf(context).width >=

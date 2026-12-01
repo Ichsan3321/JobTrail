@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_repository.dart';
@@ -298,87 +300,37 @@ class _Header extends StatelessWidget {
   final VoidCallback? onAdd;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const _Logo(),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Board Lamaran', style: AppTypography.heading),
-            const SizedBox(height: 2),
-            Text('Pencarian dan status seleksi', style: AppTypography.caption),
-          ],
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Tooltip(
-        message: onAdd == null
-            ? 'Tambah lamaran belum tersedia'
-            : 'Tambah Lamaran',
-        child: Semantics(
-          button: true,
-          enabled: onAdd != null,
-          label: 'Tambah Lamaran',
-          onTap: onAdd,
-          excludeSemantics: true,
-          child: Material(
-            color: onAdd == null ? AppColors.border : AppColors.primary,
+  Widget build(BuildContext context) => DestinationHeader(
+    title: 'Board Lamaran',
+    subtitle: 'Pencarian dan status seleksi',
+    action: Tooltip(
+      message: onAdd == null
+          ? 'Tambah lamaran belum tersedia'
+          : 'Tambah Lamaran',
+      child: Semantics(
+        button: true,
+        enabled: onAdd != null,
+        label: 'Tambah Lamaran',
+        onTap: onAdd,
+        excludeSemantics: true,
+        child: Material(
+          color: onAdd == null ? AppColors.border : AppColors.primary,
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          child: InkWell(
+            key: const ValueKey('board-add'),
             borderRadius: BorderRadius.circular(AppRadius.button),
-            child: InkWell(
-              key: const ValueKey('board-add'),
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              onTap: onAdd,
-              child: SizedBox(
-                width: kMinInteractiveDimension,
-                height: kMinInteractiveDimension,
-                child: Icon(
-                  Icons.add,
-                  color: onAdd == null ? AppColors.gray : AppColors.white,
-                  size: 22,
-                ),
+            onTap: onAdd,
+            child: SizedBox(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+              child: Icon(
+                Icons.add,
+                color: onAdd == null ? AppColors.gray : AppColors.white,
+                size: 22,
               ),
             ),
           ),
         ),
-      ),
-    ],
-  );
-}
-
-/// Same official logo assets and composition as S01 Home.
-class _Logo extends StatelessWidget {
-  const _Logo();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'JobTrail',
-    image: true,
-    child: SizedBox(
-      width: 40,
-      height: 40,
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/home/logo-background.png'),
-          ),
-          Positioned(
-            left: 20.3,
-            top: 8.3,
-            width: 6.4,
-            height: 6.4,
-            child: Image.asset('assets/home/logo-dot.png'),
-          ),
-          Positioned(
-            left: 13,
-            top: 16,
-            width: 12,
-            height: 17,
-            child: Image.asset('assets/home/logo-letter.png'),
-          ),
-        ],
       ),
     ),
   );
@@ -504,32 +456,53 @@ class _StatusPills extends StatelessWidget {
   final ValueChanged<RecruitmentStatus?> onSelected;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 4,
-    children: [
-      _HitArea(
-        key: const ValueKey('board-pill-all'),
-        onTap: () => onSelected(null),
-        child: _Pill(
-          label: 'Semua',
-          count: total,
-          active: selected == null,
-          onTap: () => onSelected(null),
-        ),
-      ),
-      for (final status in RecruitmentStatus.values) ...[
-        _HitArea(
-          key: ValueKey('board-pill-${status.name}'),
-          onTap: () => onSelected(status),
-          child: _Pill(
-            label: status.label,
-            count: counts[status] ?? 0,
-            active: selected == status,
-            onTap: () => onSelected(status),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact =
+          constraints.maxWidth <= 360 &&
+          MediaQuery.textScalerOf(context).scale(12) <= 15;
+      final stackCounts = compact && constraints.maxWidth <= 300;
+      final filters = [
+        _option(null, 'Semua', total, compact, stackCounts),
+        for (final status in RecruitmentStatus.values)
+          _option(status, status.label, counts[status] ?? 0, compact, stackCounts),
+      ];
+      if (!compact) return Wrap(spacing: 4, children: filters);
+      return Column(
+        children: [
+          Row(
+            children: [
+              for (final (i, width) in [20, 20, 26, 34].indexed)
+                Expanded(flex: width, child: filters[i]),
+            ],
           ),
-        ),
-      ],
-    ],
+          Row(
+            children: [
+              for (final filter in filters.skip(4)) Expanded(child: filter),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _option(
+    RecruitmentStatus? status,
+    String label,
+    int count,
+    bool compact,
+    bool stackCount,
+  ) => _HitArea(
+    key: ValueKey('board-pill-${status?.name ?? 'all'}'),
+    onTap: () => onSelected(status),
+    child: _Pill(
+      label: label,
+      count: count,
+      active: selected == status,
+      onTap: () => onSelected(status),
+      compact: compact,
+      stackCount: stackCount,
+    ),
   );
 }
 
@@ -539,15 +512,31 @@ class _Pill extends StatelessWidget {
     required this.count,
     required this.active,
     required this.onTap,
+    required this.compact,
+    required this.stackCount,
   });
   final String label;
   final int count;
   final bool active;
+  final bool compact;
+  final bool stackCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final foreground = active ? AppColors.primaryDark : AppColors.gray;
+    final statusLabel = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: _jakarta(compact ? 11 : 12, FontWeight.w600, foreground),
+    );
+    final statusCount = Text(
+      '$count',
+      style: AppTypography.caption.copyWith(
+        color: foreground,
+        fontSize: compact ? 11 : null,
+      ),
+    );
     return Semantics(
       selected: active,
       button: true,
@@ -560,23 +549,23 @@ class _Pill extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 36),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: _jakarta(12, FontWeight.w600, foreground),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '$count',
-                    style: AppTypography.caption.copyWith(color: foreground),
-                  ),
-                ],
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 2 : 5,
+                vertical: 6,
               ),
+              child: stackCount
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [statusLabel, statusCount],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: statusLabel),
+                        SizedBox(width: compact ? 2 : 4),
+                        statusCount,
+                      ],
+                    ),
             ),
           ),
         ),
@@ -762,12 +751,12 @@ class _BoardApplicationCard extends StatelessWidget {
     );
     final location = Text(
       '${application.location} · ${application.workType.label}',
-      style: AppTypography.caption,
+      style: AppTypography.caption.copyWith(color: AppColors.gray),
     );
     final status = _CardStatusChip(status: application.status);
     final date = Text(
       _formatDate(application.appliedAt),
-      style: AppTypography.caption,
+      style: AppTypography.caption.copyWith(color: AppColors.gray),
     );
     return Material(
       color: AppColors.white,

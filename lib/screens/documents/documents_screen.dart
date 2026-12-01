@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/constants/app_tokens.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
@@ -143,41 +145,29 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     },
   );
 
-  Widget _buildHeader(int total) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Dokumen Saya', style: AppTypography.heading),
-            const SizedBox(height: 2),
-            Text('$total dokumen tercatat', style: AppTypography.caption),
-          ],
-        ),
-      ),
-      const SizedBox(width: 12),
-      Tooltip(
-        message: 'Tambah dokumen',
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: FilledButton(
-            key: const ValueKey('documents-add'),
-            onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
-            style: FilledButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+  Widget _buildHeader(int total) => DestinationHeader(
+    title: 'Dokumen Saya',
+    subtitle: '$total dokumen tercatat',
+    action: Tooltip(
+      message: 'Tambah dokumen',
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: FilledButton(
+          key: const ValueKey('documents-add'),
+          onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
+          style: FilledButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 48),
+            backgroundColor: AppColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.button),
             ),
-            child: const Icon(Icons.add, size: 24),
           ),
+          child: const Icon(Icons.add, size: 22),
         ),
       ),
-    ],
+    ),
   );
 
   Widget _buildSearchField() => TextField(

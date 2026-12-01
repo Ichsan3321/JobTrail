@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/activity_streak.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
@@ -148,62 +150,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.lg),
         children: [
           // ── Header ──
-          Row(
-            children: [
-              ExcludeSemantics(
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: Image.asset(
-                            'assets/home/logo-background.png',
-                            fit: BoxFit.fill,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 22.3,
-                        top: 9.1,
-                        width: 7,
-                        height: 7,
-                        child: Image.asset('assets/home/logo-dot.png'),
-                      ),
-                      Positioned(
-                        left: 14.3,
-                        top: 17.6,
-                        width: 13.2,
-                        height: 18.7,
-                        child: Image.asset('assets/home/logo-letter.png'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Statistik',
-                      key: const ValueKey('S07'),
-                      style: AppTypography.heading,
-                    ),
-                    Text(
-                      'Tahapan seleksi dan aktivitas mingguan',
-                      style: AppTypography.body.copyWith(
-                        color: AppColors.gray,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          const DestinationHeader(
+            title: 'Statistik',
+            titleKey: ValueKey('S07'),
+            subtitle: 'Tahapan seleksi dan aktivitas mingguan',
           ),
           // Hidden total text for existing test compatibility.
           Text(
@@ -281,16 +231,24 @@ class _PeriodFilter extends StatelessWidget {
   final ValueChanged<StatsPeriod> onSelected;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 4,
-    children: [
-      for (final period in StatsPeriod.values)
-        _AccessibleFilterChip(
-          label: period.label,
-          isSelected: period == selected,
-          onTap: () => onSelected(period),
-        ),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth <= 360;
+      return Wrap(
+        spacing: 4,
+        children: [
+          for (final period in StatsPeriod.values)
+            SizedBox(
+              width: compact ? (constraints.maxWidth - 4) / 2 : null,
+              child: _AccessibleFilterChip(
+                label: period.label,
+                isSelected: period == selected,
+                onTap: () => onSelected(period),
+              ),
+            ),
+        ],
+      );
+    },
   );
 }
 
@@ -362,7 +320,7 @@ class _SummaryRow extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final stacked =
-                constraints.maxWidth < 250 ||
+                constraints.maxWidth < 232 ||
                 MediaQuery.textScalerOf(context).scale(12) > 18;
             final metrics = [
               _SummaryCard(
@@ -423,8 +381,13 @@ class _SummaryCard extends StatelessWidget {
     key: ValueKey('statistics-summary-$id'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(value, style: AppTypography.metric),
-      const SizedBox(height: 5),
+      Text(
+        value,
+        style: AppTypography.metric.copyWith(
+          color: id == 'total' ? AppColors.primaryDark : AppColors.navy,
+        ),
+      ),
+      const SizedBox(height: 4),
       Text(
         label,
         style: AppTypography.label.copyWith(

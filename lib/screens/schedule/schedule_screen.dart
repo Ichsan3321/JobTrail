@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/destination_header.dart';
+
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
@@ -428,63 +430,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     child: child,
   );
 
-  Widget _titleRow() => Row(
-    children: [
-      // Same official logo assets as S01 Home (no shared logo widget yet).
-      Semantics(
-        label: 'JobTrail',
-        image: true,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset('assets/home/logo-background.png'),
-              ),
-              Positioned(
-                left: 20.3,
-                top: 8.3,
-                width: 6.4,
-                height: 6.4,
-                child: Image.asset('assets/home/logo-dot.png'),
-              ),
-              Positioned(
-                left: 13,
-                top: 16,
-                width: 12,
-                height: 17,
-                child: Image.asset('assets/home/logo-letter.png'),
-              ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Jadwal Seleksi',
-              style:
-                  MediaQuery.textScalerOf(context).scale(24) > 40 &&
-                      MediaQuery.sizeOf(context).width < 380
-                  ? _text(20, weight: FontWeight.w600)
-                  : AppTypography.heading,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Agenda tes & interview lamaranmu',
-              style: _text(12, color: AppColors.gray),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      _addButton(),
-    ],
+  Widget _titleRow() => DestinationHeader(
+    title: 'Jadwal Seleksi',
+    subtitle: 'Agenda tes & interview lamaranmu',
+    action: _addButton(),
   );
 
   static const _addUnavailableHint = 'Tersedia setelah data terbaru dimuat';

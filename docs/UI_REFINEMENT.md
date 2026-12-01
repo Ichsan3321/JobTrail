@@ -28,6 +28,20 @@ Setiap pasangan menampilkan baseline di kiri dan revisi di kanan. Keduanya memak
 - [Statistik desktop dengan distribusi dan tren](qa/ui-refinement/desktop-statistics.png)
 - [Navigasi pada pembesaran teks 150%](qa/ui-refinement/large-text-navigation.png)
 
+## Pemolesan visual akhir
+
+Tindak lanjut tinjauan PR #38 berangkat dari kandidat `ae7c97080eda4a86d89aff70094e9c3ab64bdd3a`. Lima tujuan utama memakai tata letak judul, keterangan, tanda merek, dan aksi yang sama. Beranda tetap memakai avatar untuk menu akun. Metadata lamaran memakai warna teks sekunder yang lebih kuat agar lokasi dan tanggal mudah dipindai.
+
+Board memakai dua baris filter pada lebar ponsel standar. Pada 320 px, jumlah ditampilkan di bawah label agar nama status tetap utuh. Statistik memakai dua baris periode yang seimbang dan menjaga tiga metrik dalam satu baris bila area dan ukuran teks mencukupi. Nilai total diberi penekanan indigo. Navigasi membedakan tujuan aktif dengan garis di atas ikon dan fokus dengan garis bawah pada label.
+
+Pasangan berikut menggunakan fixture offline yang sama pada kandidat awal dan hasil pemolesan.
+
+- [Filter Board pada 320 px](qa/ui-refinement/polish-board-320.png)
+- [Periode dan ringkasan Statistik pada 320 px](qa/ui-refinement/polish-statistics-320.png)
+- [Statistik dan navigasi pada pembesaran teks 150%](qa/ui-refinement/polish-statistics-150.png)
+
+[Cuplikan desktop](qa/ui-refinement/polish-desktop-focus.png) menampilkan fokus keyboard di Statistik saat Dokumen aktif.
+
 ## Catatan akademik
 
 Catatan Jadwal Week 11 pada baseline berbunyi “Rancangan Week 11: pengingat ditampilkan sebagai rencana. Notifikasi push dan sinkronisasi kalender direncanakan pada tahap implementasi.” Catatan berpindah dari layar Jadwal ke riwayat revisi ini. Pengingat, notifikasi push, dan sinkronisasi kalender masih berupa rencana desain. [Sumber baseline Jadwal](https://github.com/Ichsan3321/JobTrail/blob/8b06812fbe08f26d33664af417f5f6a024f6705e/lib/screens/schedule/schedule_screen.dart#L1104)
