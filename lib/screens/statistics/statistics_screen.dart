@@ -326,9 +326,19 @@ class _SummaryRow extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         LayoutBuilder(
           builder: (context, constraints) {
-            final stacked =
-                constraints.maxWidth < 232 ||
-                MediaQuery.textScalerOf(context).scale(12) > 18;
+            final scaler = MediaQuery.textScalerOf(context);
+            final labelWidth = TextPainter.computeWidth(
+              text: TextSpan(text: 'Interview', style: _SummaryCard.labelStyle),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+            );
+            final availableColumns =
+                ((constraints.maxWidth + AppSpacing.xs) /
+                        (labelWidth + AppSpacing.xs))
+                    .floor();
+            final columns = constraints.maxWidth < 232 || scaler.scale(12) > 18
+                ? 1
+                : availableColumns.clamp(1, 3);
             final metrics = [
               _SummaryCard(
                 label: 'Total Lamaran',
@@ -346,24 +356,20 @@ class _SummaryRow extends StatelessWidget {
                 id: 'offering',
               ),
             ];
-            if (stacked) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < metrics.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.sm),
-                    metrics[i],
-                  ],
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            final metricWidth =
+                (constraints.maxWidth - AppSpacing.xs * (columns - 1)) /
+                columns;
+            return Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.sm,
               children: [
-                for (var i = 0; i < metrics.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: metrics[i]),
-                ],
+                for (final (index, metric) in metrics.indexed)
+                  SizedBox(
+                    width: columns == 2 && index == 0
+                        ? constraints.maxWidth
+                        : metricWidth,
+                    child: metric,
+                  ),
               ],
             );
           },
@@ -383,6 +389,10 @@ class _SummaryCard extends StatelessWidget {
   final String value;
   final String id;
 
+  static final labelStyle = AppTypography.label.copyWith(
+    fontWeight: FontWeight.w500,
+  );
+
   @override
   Widget build(BuildContext context) => Column(
     key: ValueKey('statistics-summary-$id'),
@@ -400,13 +410,7 @@ class _SummaryCard extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 4),
-      Text(
-        label,
-        style: AppTypography.label.copyWith(
-          color: AppColors.gray,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
+      Text(label, style: labelStyle),
     ],
   );
 }
