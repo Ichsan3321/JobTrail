@@ -32,8 +32,8 @@ void main() {
     final background = (summary.decoration! as BoxDecoration).color!;
     final foreground = summaryText.style!.color!;
     expect(
-      (background.computeLuminance() + .05) /
-          (foreground.computeLuminance() + .05),
+      (foreground.computeLuminance() + .05) /
+          (background.computeLuminance() + .05),
       greaterThanOrEqualTo(4.5),
     );
     final caveat = find.textContaining('Riwayat yang belum tercatat');
