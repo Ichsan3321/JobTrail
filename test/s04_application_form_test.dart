@@ -149,7 +149,7 @@ void main() {
     final theme = AppTheme.light;
     final colors = theme.colorScheme;
     expect(theme.useMaterial3, isTrue);
-    expect(colors.primary, const Color(0xFF4E46D8));
+    expect(colors.primary, const Color(0xFF5B5BF0));
     expect(colors.onPrimary, AppColors.white);
     expect(colors.primaryContainer, AppColors.primaryLight);
     expect(colors.onPrimaryContainer, AppColors.primaryDark);
@@ -231,7 +231,7 @@ void main() {
         final input = tester.widget<InputDecorator>(
           find.byType(InputDecorator).first,
         );
-        expect(input.decoration.fillColor, colors.surfaceContainerLow);
+        expect(input.decoration.fillColor, colors.surfaceContainer);
         expect(input.decoration.errorBorder!.borderSide.color, colors.error);
         expect(
           input.decoration.focusedErrorBorder!.borderSide.color,

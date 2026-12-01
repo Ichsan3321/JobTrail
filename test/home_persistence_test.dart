@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Text>(key('home-total')).data, '2');
-    expect(find.text('+1 minggu ini'), findsOneWidget);
+    expect(find.text('+1 mgg ini'), findsOneWidget);
     expect(find.text('1 dari 8 lamaran'), findsOneWidget);
     await tester.tap(key('home-weekly-goal'));
     await tester.pumpAndSettle();
@@ -127,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('9 dari 8 lamaran'), findsOneWidget);
     expect(find.text('100,0%'), findsOneWidget);
-    expect(find.text('+9 minggu ini'), findsOneWidget);
+    expect(find.text('+9 mgg ini'), findsOneWidget);
     final add = tester.widget<FloatingActionButton>(key('home-add'));
     expect(add.onPressed, isNotNull);
     await tester.tap(key('home-add'));

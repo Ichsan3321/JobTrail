@@ -90,7 +90,7 @@ void main() {
       CinematicSplash.duration + const Duration(milliseconds: 1),
     );
     await tester.pump();
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
     expect(find.byType(CinematicSplash), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 221));
     await tester.pump();
@@ -111,7 +111,7 @@ void main() {
       expect(find.byKey(const ValueKey('S01')), findsNothing);
       pending.pendingRestore.complete(false);
       await tester.pumpAndSettle();
-      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
     },
   );
 
@@ -131,7 +131,7 @@ void main() {
           const FakeAccessibilityFeatures(disableAnimations: true);
       await tester.pump();
       await tester.pump();
-      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
       // Input decorations have their own constant-opacity fades. Check only
       // ancestors that could dim the entire Login screen during the gate fade.
       final pageFades = find.ancestor(

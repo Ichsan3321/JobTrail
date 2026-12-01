@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_tokens.dart';
-
 /// Official Figma mark (172:1877), rasterized without altering its SVG layers.
 class AuthBrand extends StatelessWidget {
   const AuthBrand({super.key, this.size = 46, this.wordmark = true});
@@ -29,8 +27,11 @@ class AuthBrand extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('JobTrail', style: AppTypography.heading),
-              Text('Your career, on track.', style: AppTypography.caption),
+              Text(
+                'JobTrail',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              Text('Your career, on track.', style: TextStyle(fontSize: 10)),
             ],
           ),
         ),

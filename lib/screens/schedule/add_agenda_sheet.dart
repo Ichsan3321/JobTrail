@@ -69,7 +69,7 @@ Future<AgendaSaved?> _showAgendaSheet(
   enableDrag: false,
   backgroundColor: AppColors.white,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.card)),
   ),
   builder: (_) => sheet,
 );
