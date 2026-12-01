@@ -65,13 +65,13 @@ class _HomeScreenState extends State<HomeScreen> {
       (store.weeklyGoal.target - store.weeklyAchieved).clamp(0, 1 << 30);
   String get percent =>
       '${(store.weeklyProgress * 100).toStringAsFixed(1).replaceAll('.', ',')}%';
-  Widget _progress() => ClipRRect(
+  Widget _progress({bool signature = false}) => ClipRRect(
     borderRadius: BorderRadius.circular(4),
     child: LinearProgressIndicator(
-      minHeight: 6,
+      minHeight: signature ? 8 : 6,
       value: store.weeklyProgress,
-      color: AppColors.primary,
-      backgroundColor: const Color(0xFFD8D9EC),
+      color: signature ? AppColors.signatureProgress : AppColors.primary,
+      backgroundColor: signature ? AppColors.signatureTrack : AppColors.border,
     ),
   );
   Widget _surface(
@@ -661,20 +661,34 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      width: 54,
+                    Container(
+                      width: MediaQuery.textScalerOf(context)
+                          .scale(50)
+                          .clamp(50.0, 78.0),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: a.type == AgendaType.interview
+                            ? RecruitmentStatus.interview.background
+                            : RecruitmentStatus.test.background,
+                        borderRadius: BorderRadius.circular(AppRadius.button),
+                      ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${AppDates.wibDate(a.scheduledAt).day}',
-                            style: AppTypography.metric.copyWith(
-                              color: AppColors.primaryDark,
+                            _days[AppDates.wibDate(a.scheduledAt).weekday - 1],
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.navy,
                             ),
                           ),
                           Text(
-                            _days[AppDates.wibDate(a.scheduledAt).weekday - 1],
-                            style: AppTypography.caption,
+                            '${AppDates.wibDate(a.scheduledAt).day}',
+                            style: AppTypography.metric.copyWith(
+                              color: a.type == AgendaType.interview
+                                  ? RecruitmentStatus.interview.foreground
+                                  : RecruitmentStatus.test.foreground,
+                            ),
                           ),
                         ],
                       ),
@@ -707,79 +721,108 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
-                padding: const EdgeInsets.all(12),
+                color: AppColors.agendaTint,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
               ),
             ),
           ),
       ];
-      final overview = <Widget>[
-        Semantics(
-          button: true,
-          excludeSemantics: true,
-          key: const ValueKey('home-weekly-goal'),
-          label: 'Detail target mingguan',
-          value:
-              '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran, $percent. '
-              'Streak ${activity.consecutiveWeeks} minggu.',
-          onTap: weeklyGoal,
-          child: Material(
-            color: AppColors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: const BorderSide(color: AppColors.border),
+      final goal = Semantics(
+        button: true,
+        excludeSemantics: true,
+        key: const ValueKey('home-weekly-goal'),
+        label: 'Detail target mingguan',
+        value:
+            '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran, $percent. '
+            'Streak ${activity.consecutiveWeeks} minggu.',
+        onTap: weeklyGoal,
+        child: Material(
+          color: AppColors.signatureStart,
+          borderRadius: BorderRadius.circular(AppRadius.hero),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: const BoxDecoration(
+              gradient: AppColors.signatureGradient,
             ),
             child: InkWell(
               excludeFromSemantics: true,
               onTap: weeklyGoal,
-              borderRadius: BorderRadius.circular(AppRadius.card),
+              borderRadius: BorderRadius.circular(AppRadius.hero),
+              focusColor: const Color(0x38FFFFFF),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Expanded(
+                        const Expanded(
                           child: Text(
                             'Target minggu ini',
-                            style: AppTypography.section,
+                            style: TextStyle(
+                              fontFamily: AppTypography.bodyFamily,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.white,
+                            ),
                           ),
                         ),
-                        const Icon(Icons.chevron_right, color: AppColors.gray),
+                        const Icon(Icons.chevron_right, color: AppColors.white),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.md,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran',
-                          style: AppTypography.metric,
-                        ),
-                        Text(
-                          percent,
-                          style: AppTypography.label.copyWith(
-                            color: AppColors.primaryDark,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${store.weeklyAchieved}',
+                            style: AppTypography.displayMetric.copyWith(
+                              color: AppColors.white,
+                            ),
                           ),
-                        ),
-                      ],
+                          TextSpan(
+                            text: ' dari ${store.weeklyGoal.target} lamaran',
+                          ),
+                        ],
+                      ),
+                      style: AppTypography.section.copyWith(
+                        color: AppColors.onSignatureMuted,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    _progress(),
+                    _progress(signature: true),
                     const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.md,
-                      children: [
-                        Text(
-                          '$remaining lamaran lagi untuk capai target',
-                          style: AppTypography.caption,
-                        ),
-                        Text(
-                          'Streak · ${activity.consecutiveWeeks} minggu',
-                          style: AppTypography.label,
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: AppSpacing.sm,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            '$remaining lamaran lagi untuk capai target',
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.onSignatureMuted,
+                            ),
+                          ),
+                          Text(
+                            percent,
+                            style: AppTypography.label.copyWith(
+                              color: AppColors.signatureProgress,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Streak · ${activity.consecutiveWeeks} minggu',
+                      style: AppTypography.label.copyWith(
+                        color: AppColors.white,
+                      ),
                     ),
                   ],
                 ),
@@ -787,7 +830,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+      );
+      final overview = _surface(
         LayoutBuilder(
           builder: (context, c) => Wrap(
             spacing: 10,
@@ -841,7 +885,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ];
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 4,
+        ),
+      );
       final recent = <Widget>[
         const SizedBox(height: 14),
         Wrap(
@@ -852,8 +900,17 @@ class _HomeScreenState extends State<HomeScreen> {
             _label('${apps.length} Terdaftar', 12, color: AppColors.gray),
           ],
         ),
-        if (apps.isEmpty) const Text('Belum ada lamaran.'),
-        for (final app in apps.take(3)) _application(app),
+        const SizedBox(height: AppSpacing.sm),
+        if (apps.isEmpty)
+          const Text('Belum ada lamaran.')
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final app in apps.take(3)) _application(app)],
+            ),
+          ),
       ];
       return Column(
         key: const ValueKey('S01'),
@@ -924,25 +981,31 @@ class _HomeScreenState extends State<HomeScreen> {
                         flex: 3,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [...agendaSection, ...recent],
+                          children: [
+                            goal,
+                            const SizedBox(height: AppSpacing.md),
+                            overview,
+                          ],
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.xl),
+                      const SizedBox(width: AppSpacing.lg),
                       Expanded(
                         flex: 2,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: overview,
+                          children: agendaSection,
                         ),
                       ),
                     ],
                   )
                 else ...[
+                  goal,
+                  const SizedBox(height: AppSpacing.sm),
                   ...agendaSection,
-                  const SizedBox(height: AppSpacing.md),
-                  ...overview,
-                  ...recent,
+                  const SizedBox(height: AppSpacing.xs),
+                  overview,
                 ],
+                ...recent,
               ],
             ),
           ),
@@ -977,7 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   );
   Widget _application(Application app) => Material(
-    color: Colors.transparent,
+    color: AppColors.white,
     child: InkWell(
       onTap: () => widget.navigation.openDetail(app.id),
       child: DecoratedBox(
@@ -985,7 +1048,10 @@ class _HomeScreenState extends State<HomeScreen> {
           border: Border(bottom: BorderSide(color: AppColors.border)),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            vertical: AppSpacing.sm,
+            horizontal: AppSpacing.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -605,10 +605,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final Color labelColor;
     final Color dateColor;
     if (isSelected) {
-      background = AppColors.primaryLight;
+      background = AppColors.primaryDark;
       border = AppColors.primaryDark;
-      labelColor = AppColors.primaryDark;
-      dateColor = AppColors.primaryDark;
+      labelColor = AppColors.onSignatureMuted;
+      dateColor = AppColors.white;
     } else if (isToday) {
       background = AppColors.white;
       border = AppColors.primaryDark;
@@ -628,8 +628,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     final dots = <Color>[
       for (final a in agendas.take(3))
-        ScheduleAgendaCard.typeForeground(a.type),
-      if (agendas.isEmpty && isToday) AppColors.primaryDark,
+        isSelected
+            ? ScheduleAgendaCard.typeBackground(a.type)
+            : ScheduleAgendaCard.typeForeground(a.type),
+      if (agendas.isEmpty && isToday)
+        isSelected ? AppColors.white : AppColors.primaryDark,
     ];
     final label = [
       ScheduleFormat.dayMonthLong(day),
@@ -780,11 +783,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       detail = parts.join(' · ');
     }
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: AppColors.agendaTint,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

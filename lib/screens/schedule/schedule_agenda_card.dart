@@ -94,8 +94,12 @@ class ScheduleAgendaCard extends StatelessWidget {
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Material(
-            color: AppColors.white,
-            shape: const Border(bottom: BorderSide(color: AppColors.border)),
+            color: isPast ? AppColors.surfaceLow : AppColors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              side: const BorderSide(color: AppColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: ValueKey('agenda-${agenda.id}'),
               onTap: onTap,
@@ -110,10 +114,26 @@ class ScheduleAgendaCard extends StatelessWidget {
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              agenda.type.label,
-                              style: AppTypography.section.copyWith(
-                                color: foreground,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: isPast
+                                    ? AppColors.surfaceHigh
+                                    : typeBackground(agenda.type),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.chip,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.xs,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  agenda.type.label,
+                                  style: AppTypography.label.copyWith(
+                                    color: foreground,
+                                  ),
+                                ),
                               ),
                             ),
                           ),

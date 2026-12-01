@@ -236,6 +236,7 @@ class _PeriodFilter extends StatelessWidget {
       final compact = constraints.maxWidth <= 360;
       return Wrap(
         spacing: 4,
+        runSpacing: 4,
         children: [
           for (final period in StatsPeriod.values)
             SizedBox(
@@ -268,8 +269,13 @@ class _AccessibleFilterChip extends StatelessWidget {
     selected: isSelected,
     label: label,
     child: Material(
-      color: isSelected ? AppColors.primaryLight : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppRadius.chip),
+      color: isSelected ? AppColors.primaryLight : AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        side: BorderSide(
+          color: isSelected ? AppColors.primaryDark : AppColors.border,
+        ),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.chip),
         onTap: onTap,
@@ -308,9 +314,10 @@ class _SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     key: const ValueKey('statistics-summary'),
     padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: const BoxDecoration(
-      color: AppColors.white,
-      border: Border.symmetric(horizontal: BorderSide(color: AppColors.border)),
+    decoration: BoxDecoration(
+      color: AppColors.primaryLight,
+      border: Border.all(color: AppColors.accentBorder),
+      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,8 +390,13 @@ class _SummaryCard extends StatelessWidget {
     children: [
       Text(
         value,
-        style: AppTypography.metric.copyWith(
-          color: id == 'total' ? AppColors.primaryDark : AppColors.navy,
+        style: AppTypography.displayMetric.copyWith(
+          fontSize: id == 'total' ? 36 : 30,
+          color: switch (id) {
+            'total' => AppColors.primaryDark,
+            'interview' => RecruitmentStatus.interview.foreground,
+            _ => RecruitmentStatus.offering.foreground,
+          },
         ),
       ),
       const SizedBox(height: 4),
@@ -484,102 +496,105 @@ class _DistributionRow extends StatelessWidget {
     final percentage = total == 0 ? 0.0 : (count / total * 100);
     final fraction = total == 0 ? 0.0 : count / total;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Tappable row for distribution detail.
-        InkWell(
-          onTap: count > 0 ? onTap : null,
-          borderRadius: BorderRadius.circular(8),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    status.label,
-                    style: AppTypography.body.copyWith(
-                      fontWeight: FontWeight.w600,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Tappable row for distribution detail.
+          InkWell(
+            onTap: count > 0 ? onTap : null,
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      status.label,
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  '$count',
-                  style: AppTypography.metric.copyWith(fontSize: 13),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: MediaQuery.textScalerOf(context).scale(40),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    '$count',
+                    style: AppTypography.metric.copyWith(fontSize: 13),
                   ),
-                  child: Text(
-                    '${percentage.toStringAsFixed(0)}%',
-                    textAlign: TextAlign.end,
-                    style: AppTypography.label,
+                  const SizedBox(width: AppSpacing.xs),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: MediaQuery.textScalerOf(context).scale(40),
+                    ),
+                    child: Text(
+                      '${percentage.toStringAsFixed(0)}%',
+                      textAlign: TextAlign.end,
+                      style: AppTypography.label,
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                SizedBox(
-                  width: 18,
-                  child: count > 0
-                      ? Icon(
-                          isExpanded
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
-                          size: 18,
-                          color: AppColors.gray,
-                        )
-                      : null,
-                ),
-              ],
+                  const SizedBox(width: AppSpacing.xs),
+                  SizedBox(
+                    width: 18,
+                    child: count > 0
+                        ? Icon(
+                            isExpanded
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                            size: 18,
+                            color: AppColors.gray,
+                          )
+                        : null,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 4,
-            color: status.foreground,
-            backgroundColor: AppColors.border,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: fraction,
+              minHeight: 4,
+              color: status.foreground,
+              backgroundColor: AppColors.border,
+            ),
           ),
-        ),
-        // Expanded detail: list of applications with this status.
-        if (isExpanded && apps.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final app in apps)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.circle,
-                          size: 6,
-                          color: AppColors.gray,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            '${app.company} · ${app.position}',
-                            style: AppTypography.label.copyWith(
-                              fontWeight: FontWeight.w400,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+          // Expanded detail: list of applications with this status.
+          if (isExpanded && apps.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final app in apps)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.circle,
+                            size: 6,
+                            color: AppColors.gray,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              '${app.company} · ${app.position}',
+                              style: AppTypography.label.copyWith(
+                                fontWeight: FontWeight.w400,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -771,7 +786,7 @@ class _TrendCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: AppColors.border),
       ),
@@ -876,11 +891,18 @@ class _TrendBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Container(
-                height: barHeight,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
+              FractionallySizedBox(
+                widthFactor: 0.72,
+                child: Container(
+                  height: barHeight,
+                  decoration: BoxDecoration(
+                    color: count == maxCount
+                        ? AppColors.primaryDark
+                        : AppColors.primary,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(6),
+                    ),
+                  ),
                 ),
               ),
             ],

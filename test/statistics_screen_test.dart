@@ -80,7 +80,7 @@ void main() {
         expect(summary, findsOneWidget);
         final decoration =
             tester.widget<Container>(summary).decoration! as BoxDecoration;
-        expect(decoration.color, AppColors.white);
+        expect(decoration.color, AppColors.primaryLight);
         for (final entry in {
           'total': ('3', 'Total Lamaran'),
           'interview': ('1', 'Interview saat ini'),

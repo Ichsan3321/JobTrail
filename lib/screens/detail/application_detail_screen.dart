@@ -9,6 +9,7 @@ import '../../models/agenda.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
 import '../../models/status_history.dart';
+import '../../widgets/company_mark.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_chip.dart';
 import '../schedule/add_agenda_sheet.dart';
@@ -491,18 +492,28 @@ class _ApplicationSummary extends StatelessWidget {
       chipKey: const ValueKey('detail-current-status'),
       status: application.status,
     );
-    final identity = Column(
+    final identity = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          application.company,
-          key: const ValueKey('detail-company'),
-          style: AppTypography.heading,
+        CompanyMark(application.company),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                application.company,
+                key: const ValueKey('detail-company'),
+                style: AppTypography.heading,
+              ),
+              Text(application.position, style: AppTypography.body),
+            ],
+          ),
         ),
-        Text(application.position, style: AppTypography.body),
       ],
     );
     return _DetailCard(
+      color: AppColors.primaryLight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -801,8 +812,8 @@ class _TimelineEntry extends StatelessWidget {
                   top: first ? 13 : 0,
                   bottom: last ? null : 0,
                   height: last ? (first ? 0 : 13) : null,
-                  width: 1,
-                  child: const ColoredBox(color: AppColors.border),
+                  width: 2,
+                  child: const ColoredBox(color: AppColors.accentBorder),
                 ),
                 Positioned(
                   top: 9,
@@ -896,7 +907,10 @@ class _DetailCard extends StatelessWidget {
 
     return Material(
       color: color,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.border),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.card),

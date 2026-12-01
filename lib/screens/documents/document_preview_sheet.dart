@@ -92,8 +92,22 @@ class _DocumentPreviewSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          _MetadataRow(label: 'Judul', value: document.title),
-          _MetadataRow(label: 'Kategori', value: document.category.label),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _MetadataRow(label: 'Judul', value: document.title),
+                _MetadataRow(label: 'Kategori', value: document.category.label),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           _MetadataRow(label: 'Nama file', value: document.fileName),
           _MetadataRow(label: 'Versi', value: 'v${document.version}'),
           _MetadataRow(
