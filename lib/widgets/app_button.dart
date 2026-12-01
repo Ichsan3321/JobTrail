@@ -7,6 +7,9 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FilledButton(
     onPressed: onPressed,
-    child: Text(label, textAlign: TextAlign.center),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(label),
+    ),
   );
 }

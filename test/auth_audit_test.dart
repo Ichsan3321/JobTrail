@@ -72,7 +72,7 @@ void main() {
     provider.holdRestore = false;
     await tapText(tester, 'Coba lagi');
     expect(provider.restores, 2);
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
     // A late result from the timed-out check must not open Home.
     provider.pendingRestore.complete(true);
     await tester.pumpAndSettle();
@@ -92,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(second.restores, 1);
     expect(home, findsNothing);
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
   });
 
   for (final established in [false, true]) {
@@ -207,7 +207,7 @@ void main() {
     await input(tester, 'confirm', '  password123  ');
     await tapText(tester, 'Buat Akun');
     expect(provider.received, ['QA User', 'qa@example.com', '  password123  ']);
-    expect(find.text('Daftar JobTrail'), findsOneWidget);
+    expect(find.text('Mulai langkah barumu'), findsOneWidget);
     await tapText(tester, 'Pratinjau pengembangan: verifikasi email');
     await tapText(tester, 'Kirim Ulang Email');
     expect(provider.calls, 1);
@@ -257,7 +257,7 @@ void main() {
       await tapText(tester, link);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
     }
   });
 
@@ -319,7 +319,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(CinematicSplash), findsNothing);
-      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
       expect(home, findsNothing);
     },
   );
@@ -405,7 +405,7 @@ void main() {
           await tapText(tester, 'Simulasi buka link reset dari email');
           await checkPage();
           await tapText(tester, 'Kembali ke Login');
-          expect(find.text('Masuk'), findsOneWidget);
+          expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
         } finally {
           semantics.dispose();
         }

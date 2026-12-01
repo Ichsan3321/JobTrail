@@ -23,9 +23,8 @@ extension RecruitmentStatusColors on RecruitmentStatus {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.status, this.showDot = false});
+  const StatusChip({super.key, required this.status});
   final RecruitmentStatus status;
-  final bool showDot;
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -33,21 +32,10 @@ class StatusChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.chip),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showDot) ...[
-            Icon(Icons.circle, size: 6, color: status.foreground),
-            const SizedBox(width: 6),
-          ],
-          Flexible(
-            child: Text(
-              status.label,
-              style: AppTypography.label.copyWith(color: status.foreground),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Text(
+        status.label,
+        style: AppTypography.label.copyWith(color: status.foreground),
       ),
     ),
   );

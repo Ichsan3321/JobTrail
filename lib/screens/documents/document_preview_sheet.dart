@@ -14,7 +14,7 @@ Future<void> showDocumentPreview(
   isScrollControlled: true,
   useSafeArea: true,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   ),
   builder: (context) => ListenableBuilder(
     listenable: store,
@@ -82,7 +82,14 @@ class _DocumentPreviewSheet extends StatelessWidget {
           Row(
             children: [
               const Expanded(
-                child: Text('Pratinjau Metadata', style: AppTypography.section),
+                child: Text(
+                  'Pratinjau Metadata',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
               ),
               IconButton(
                 tooltip: 'Tutup',
@@ -92,22 +99,8 @@ class _DocumentPreviewSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _MetadataRow(label: 'Judul', value: document.title),
-                _MetadataRow(label: 'Kategori', value: document.category.label),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
+          _MetadataRow(label: 'Judul', value: document.title),
+          _MetadataRow(label: 'Kategori', value: document.category.label),
           _MetadataRow(label: 'Nama file', value: document.fileName),
           _MetadataRow(label: 'Versi', value: 'v${document.version}'),
           _MetadataRow(

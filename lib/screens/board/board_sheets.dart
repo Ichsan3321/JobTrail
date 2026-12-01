@@ -7,6 +7,7 @@ class _BoardFilter {
   final Set<String> sources;
 }
 
+/// Shared sheet chrome per Figma: white, top radius 28, handle, title + close.
 class _SheetFrame extends StatelessWidget {
   const _SheetFrame({
     required this.header,
@@ -21,9 +22,7 @@ class _SheetFrame extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
       color: AppColors.white,
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(AppRadius.sheet),
-      ),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     child: SafeArea(
       top: false,
@@ -64,11 +63,17 @@ class _CloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: 'Tutup',
-    child: SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(Icons.close, size: 20, color: AppColors.navy),
+    child: Material(
+      color: AppColors.background,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => Navigator.of(context).pop(),
+        child: const SizedBox(
+          width: kMinInteractiveDimension,
+          height: kMinInteractiveDimension,
+          child: Icon(Icons.close, size: 18, color: AppColors.navy),
+        ),
       ),
     ),
   );
@@ -88,11 +93,31 @@ class _SheetButton extends StatelessWidget {
   final bool primary;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Text(label, textAlign: TextAlign.center);
-    if (primary) return FilledButton(onPressed: onPressed, child: text);
-    return OutlinedButton(onPressed: onPressed, child: text);
-  }
+  Widget build(BuildContext context) => Opacity(
+    opacity: onPressed == null ? 0.5 : 1,
+    child: Material(
+      color: primary ? AppColors.primary : AppColors.primaryLight,
+      borderRadius: BorderRadius.circular(AppRadius.button),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        onTap: onPressed,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: _jakarta(
+              15,
+              FontWeight.w700,
+              primary ? AppColors.white : AppColors.primaryDark,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Figma 173:3304 Sheet/Filter & Urutkan. Changes apply only on Terapkan.
@@ -765,20 +790,35 @@ class _NoMatch extends StatelessWidget {
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
     key: const ValueKey('board-no-match'),
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      border: Border.all(color: AppColors.border, width: 1.5),
+    ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Container(
+          width: 48,
+          height: 48,
+          decoration: const BoxDecoration(
+            color: AppColors.primaryLight,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.search, size: 22, color: AppColors.primary),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
           'Tidak ada lamaran yang cocok',
-          style: AppTypography.section,
+          textAlign: TextAlign.center,
+          style: _jakarta(15, FontWeight.w800, AppColors.navy),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Coba kata kunci lain atau ubah filter status.',
-          style: AppTypography.caption,
+          textAlign: TextAlign.center,
+          style: _jakarta(12, FontWeight.w400, AppColors.gray),
         ),
         const SizedBox(height: AppSpacing.md),
         IntrinsicWidth(
