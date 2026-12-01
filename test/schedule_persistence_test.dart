@@ -1093,7 +1093,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(_key('schedule-summary-detail')).data,
-        'Dari hari ini · 1 interview · 0 test/psikotes · terdekat besok 00.30 WIB',
+        '1 interview · 0 test/psikotes · terdekat besok 00.30 WIB',
       );
     });
 

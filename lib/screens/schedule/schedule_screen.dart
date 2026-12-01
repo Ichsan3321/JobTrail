@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../widgets/destination_header.dart';
-
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
@@ -382,7 +380,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         key: const ValueKey('S05'),
         // Horizontal page inset is applied per child so the week strip can
         // bleed into it on narrow screens (44 px cells, JT-BUG-007).
-        padding: const EdgeInsets.fromLTRB(0, 20, 0, AppSpacing.xl),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, AppSpacing.xl),
         children: [
           _inset(_titleRow()),
           if (store.hasUnreconciledAgendaMutation)
@@ -417,6 +415,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ? _emptyGroup(selected)
                   : _groups(visible, today))
             _inset(child),
+          _inset(_planningNote()),
         ],
       );
     },
@@ -430,10 +429,56 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     child: child,
   );
 
-  Widget _titleRow() => DestinationHeader(
-    title: 'Jadwal Seleksi',
-    subtitle: 'Agenda tes & interview lamaranmu',
-    action: _addButton(),
+  Widget _titleRow() => Row(
+    children: [
+      // Same official logo assets as S01 Home (no shared logo widget yet).
+      Semantics(
+        label: 'JobTrail',
+        image: true,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Stack(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset('assets/home/logo-background.png'),
+              ),
+              Positioned(
+                left: 20.3,
+                top: 8.3,
+                width: 6.4,
+                height: 6.4,
+                child: Image.asset('assets/home/logo-dot.png'),
+              ),
+              Positioned(
+                left: 13,
+                top: 16,
+                width: 12,
+                height: 17,
+                child: Image.asset('assets/home/logo-letter.png'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Jadwal Seleksi', style: _text(20, weight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(
+              'Agenda tes & interview lamaranmu',
+              style: _text(12, color: AppColors.gray),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      _addButton(),
+    ],
   );
 
   static const _addUnavailableHint = 'Tersedia setelah data terbaru dimuat';
@@ -605,13 +650,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final Color labelColor;
     final Color dateColor;
     if (isSelected) {
-      background = AppColors.primaryDark;
-      border = AppColors.primaryDark;
-      labelColor = AppColors.onSignatureMuted;
+      background = AppColors.primary;
+      border = AppColors.primary;
+      labelColor = AppColors.white;
       dateColor = AppColors.white;
     } else if (isToday) {
-      background = AppColors.white;
-      border = AppColors.primaryDark;
+      background = AppColors.primaryLight;
+      border = AppColors.primary;
       labelColor = AppColors.primaryDark;
       dateColor = AppColors.primaryDark;
     } else if (!enabled) {
@@ -621,18 +666,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       labelColor = AppColors.border;
       dateColor = AppColors.border;
     } else {
-      background = Colors.transparent;
-      border = Colors.transparent;
+      background = AppColors.white;
+      border = AppColors.border;
       labelColor = AppColors.gray;
       dateColor = AppColors.navy;
     }
     final dots = <Color>[
       for (final a in agendas.take(3))
         isSelected
-            ? ScheduleAgendaCard.typeBackground(a.type)
+            ? AppColors.white
             : ScheduleAgendaCard.typeForeground(a.type),
       if (agendas.isEmpty && isToday)
-        isSelected ? AppColors.white : AppColors.primaryDark,
+        isSelected ? AppColors.white : AppColors.primary,
     ];
     final label = [
       ScheduleFormat.dayMonthLong(day),
@@ -665,10 +710,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               decoration: BoxDecoration(
                 color: background,
                 borderRadius: radius,
-                border: Border.all(
-                  color: border,
-                  width: isSelected || isToday ? 1.5 : 1,
-                ),
+                border: Border.all(color: border, width: isToday ? 1.5 : 1),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -768,11 +810,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           .length;
       final tests = upcoming.length - interviews;
       title = '${upcoming.length} agenda dalam 7 hari ke depan';
-      final parts = [
-        'Dari hari ini',
-        '$interviews interview',
-        '$tests test/psikotes',
-      ];
+      final parts = ['$interviews interview', '$tests test/psikotes'];
       if (upcoming.isNotEmpty) {
         final next = upcoming.first;
         parts.add(
@@ -782,29 +820,47 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
       detail = parts.join(' · ');
     }
-    return DecoratedBox(
+    return Container(
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.agendaTint,
-        border: Border.all(color: AppColors.border),
+        color: AppColors.primaryLight,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              key: const ValueKey('schedule-summary-title'),
-              style: AppTypography.section,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(12),
             ),
-            Text(
-              detail,
-              key: const ValueKey('schedule-summary-detail'),
-              style: AppTypography.caption,
+            child: const Icon(
+              Icons.calendar_today_outlined,
+              size: 20,
+              color: AppColors.primary,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  key: const ValueKey('schedule-summary-title'),
+                  style: _text(14, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  key: const ValueKey('schedule-summary-detail'),
+                  style: _text(12, color: AppColors.gray),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -847,19 +903,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     bool active,
     VoidCallback onTap,
   ) {
-    final color = active ? AppColors.primaryDark : AppColors.gray;
+    final color = active ? AppColors.white : AppColors.navy;
     return Semantics(
       selected: active,
       child: Material(
-        color: active ? AppColors.primaryLight : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.button),
+        color: active ? AppColors.primary : AppColors.white,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: active ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('schedule-filter-$id'),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -871,9 +932,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '$count',
-                    style: AppTypography.caption.copyWith(color: color),
+                  Opacity(
+                    opacity: 0.8,
+                    child: Text(
+                      '$count',
+                      style: _text(13, color: color, weight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ),
@@ -968,22 +1032,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             style: _text(12, color: AppColors.gray, weight: FontWeight.w700),
           ),
         ),
-      Padding(
+      Container(
         key: const ValueKey('schedule-empty'),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.border),
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: const BoxDecoration(
+                color: AppColors.peachTint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.calendar_today_outlined,
+                size: 28,
+                color: AppColors.peach,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               date != null
                   ? 'Belum ada agenda di tanggal ini'
                   : 'Belum ada agenda di minggu ini',
+              textAlign: TextAlign.center,
               style: _text(15, weight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
               'Tambahkan jadwal tes atau interview dari lamaran yang sedang '
               'berjalan agar tidak terlewat.',
+              textAlign: TextAlign.center,
               style: _text(12, color: AppColors.gray),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -993,7 +1077,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: AppColors.white,
-                minimumSize: const Size(48, 48),
+                minimumSize: const Size(180, 48),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.button),
                 ),
@@ -1016,4 +1100,40 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       const SizedBox(height: AppSpacing.md),
     ];
   }
+
+  Widget _planningNote() => CustomPaint(
+    painter: _DashedBorderPainter(),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Text(
+        'Rancangan Week 11: pengingat ditampilkan sebagai rencana. Notifikasi '
+        'push dan sinkronisasi kalender direncanakan pada tahap implementasi.',
+        style: _text(11, color: AppColors.gray),
+      ),
+    ),
+  );
+}
+
+/// Dashed outline for the Planning Note (Figma `270:4083`).
+class _DashedBorderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(AppRadius.button),
+    );
+    canvas.drawRRect(rrect, Paint()..color = AppColors.white);
+    final stroke = Paint()
+      ..color = AppColors.border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 7) {
+        canvas.drawPath(metric.extractPath(d, d + 4), stroke);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

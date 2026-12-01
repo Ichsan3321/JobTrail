@@ -32,8 +32,8 @@ void main() {
     final background = (summary.decoration! as BoxDecoration).color!;
     final foreground = summaryText.style!.color!;
     expect(
-      (background.computeLuminance() + .05) /
-          (foreground.computeLuminance() + .05),
+      (foreground.computeLuminance() + .05) /
+          (background.computeLuminance() + .05),
       greaterThanOrEqualTo(4.5),
     );
     final caveat = find.textContaining('Riwayat yang belum tercatat');
@@ -81,7 +81,7 @@ void main() {
         expect(summary, findsOneWidget);
         final decoration =
             tester.widget<Container>(summary).decoration! as BoxDecoration;
-        expect(decoration.color, AppColors.primaryLight);
+        expect(decoration.color, AppColors.primary);
         for (final entry in {
           'total': ('3', 'Total Lamaran'),
           'interview': ('1', 'Interview saat ini'),

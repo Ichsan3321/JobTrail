@@ -98,7 +98,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1200));
       expect(find.byType(CinematicSplash), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
       expect(find.byKey(const ValueKey('S01')), findsNothing);
       await tapText(tester, 'Demo pengembangan: buka Home tanpa login');
       expect(find.byKey(const ValueKey('S01')), findsOneWidget);
