@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/constants/app_tokens.dart';
+
 class InputField extends StatelessWidget {
   const InputField({
     super.key,
@@ -8,18 +10,75 @@ class InputField extends StatelessWidget {
     this.validator,
     this.keyboardType,
     this.maxLines = 1,
-  });
+    this.enabled = true,
+    this.focusNode,
+    this.onChanged,
+    this.helperText,
+    this.obscureText = false,
+    this.suffixIcon,
+  }) : search = false;
+
+  const InputField.search({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.focusNode,
+    this.onChanged,
+    this.suffixIcon,
+    this.enabled = true,
+  }) : search = true,
+       maxLines = 1,
+       validator = null,
+       keyboardType = TextInputType.text,
+       helperText = null,
+       obscureText = false;
+
   final String label;
   final TextEditingController controller;
   final FormFieldValidator<String>? validator;
   final TextInputType? keyboardType;
   final int maxLines;
+  final bool enabled;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final String? helperText;
+  final bool obscureText;
+  final Widget? suffixIcon;
+  final bool search;
+
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     validator: validator,
     keyboardType: keyboardType,
+    textInputAction: search ? TextInputAction.search : null,
     maxLines: maxLines,
-    decoration: InputDecoration(labelText: label),
+    enabled: enabled,
+    focusNode: focusNode,
+    onChanged: onChanged,
+    obscureText: obscureText,
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: helperText,
+      errorMaxLines: 3,
+      helperMaxLines: 3,
+      prefixIcon: search ? const Icon(Icons.search) : null,
+      suffixIcon: suffixIcon,
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
+        borderSide: BorderSide(
+          color: AppColors.primaryDark,
+          width: AppControl.focusWidth,
+        ),
+      ),
+      // Keep field error feedback visible and use a thicker ring on focus.
+      focusedErrorBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
+        borderSide: BorderSide(
+          color: AppColors.error,
+          width: AppControl.focusWidth,
+        ),
+      ),
+    ),
   );
 }

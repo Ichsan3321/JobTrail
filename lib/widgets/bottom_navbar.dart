@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
 import '../core/routes/app_navigation.dart';
+import '../core/theme/app_motion.dart';
 
 class BottomNavbar extends StatelessWidget {
   const BottomNavbar({
     super.key,
     required this.selectedTab,
     required this.onSelected,
+    this.showIndicator = false,
   });
   final AppTab selectedTab;
   final ValueChanged<AppTab> onSelected;
+  final bool showIndicator;
   static const _labels = ['Beranda', 'Board', 'Jadwal', 'Dokumen', 'Statistik'];
   static const _icons = [
     Icons.grid_view_outlined,
@@ -40,9 +43,11 @@ class BottomNavbar extends StatelessWidget {
                 child: InkWell(
                   key: ValueKey('nav-${tab.name}'),
                   onTap: () => onSelected(tab),
-                  focusColor: AppColors.primaryLight,
+                  focusColor: AppColors.primaryDark.withValues(alpha: .18),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
+                    constraints: const BoxConstraints(
+                      minHeight: AppControl.navigationHeight,
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: 12,
@@ -51,12 +56,30 @@ class BottomNavbar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            _icons[tab.index],
-                            size: 22,
-                            color: selectedTab == tab
-                                ? AppColors.primary
-                                : AppColors.gray,
+                          AnimatedContainer(
+                            duration: AppMotion.duration(
+                              context,
+                              AppMotion.navigation,
+                            ),
+                            curve: AppMotion.standard,
+                            width: showIndicator ? 44 : null,
+                            decoration: showIndicator
+                                ? BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.button,
+                                    ),
+                                    color: selectedTab == tab
+                                        ? AppColors.primaryLight
+                                        : Colors.transparent,
+                                  )
+                                : null,
+                            child: Icon(
+                              _icons[tab.index],
+                              size: 22,
+                              color: selectedTab == tab
+                                  ? AppColors.primary
+                                  : AppColors.gray,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(

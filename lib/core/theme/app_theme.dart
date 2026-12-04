@@ -93,6 +93,23 @@ abstract final class AppTheme {
         indicatorColor: colors.primaryContainer,
         labelTextStyle: const WidgetStatePropertyAll(AppTypography.label),
       ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.white
+              : AppColors.gray,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.primaryDark
+              : AppColors.surfaceHigh,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Colors.transparent
+              : AppColors.gray,
+        ),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         modalBackgroundColor: colors.surface,
       ),

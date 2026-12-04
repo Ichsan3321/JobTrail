@@ -28,6 +28,7 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppRadius {
+  static const line = 4.0;
   static const card = 20.0;
   static const button = 14.0;
   static const chip = 999.0;
@@ -53,6 +54,13 @@ abstract final class AppTypography {
     fontSize: 14,
     color: AppColors.navy,
   );
+  static const strong = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w600,
+    color: AppColors.navy,
+  );
   static const label = TextStyle(
     fontFamily: bodyFamily,
     fontSize: 12,
@@ -65,4 +73,24 @@ abstract final class AppTypography {
     fontWeight: FontWeight.w400,
     color: AppColors.gray,
   );
+}
+
+abstract final class AppControl {
+  static const target = Size(44, 48);
+  static const focusWidth = 2.0;
+  static const navigationHeight = 64.0;
+}
+
+abstract final class AppOverlay {
+  static const taskScrim = Color(0x611E2A4A);
+  static const criticalScrim = Color(0x751E2A4A);
+  static const blurSigma = 6.0;
+  static const elevation = 4.0;
+}
+
+abstract final class AppSkeletonColors {
+  static const lightBase = AppColors.border;
+  static const lightHighlight = Color(0xFFF2F2FB);
+  static const indigoBase = Color(0xFF5959C8);
+  static const indigoHighlight = Color(0xFF7373D8);
 }
