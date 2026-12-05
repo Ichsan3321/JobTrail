@@ -14,6 +14,9 @@ class FakeJobTrailRepository implements JobTrailRepository {
   FutureOr<JobTrailSnapshot> Function() read;
   FutureOr<ApplicationCreateReceipt> Function(String, ApplicationDraft)? create;
   FutureOr<ApplicationReceipt> Function(String, int, RecruitmentStatus)? status;
+  FutureOr<ApplicationReceipt> Function(String, int, ApplicationDraft)?
+  applicationUpdate;
+  FutureOr<String> Function(String, int)? applicationDelete;
   FutureOr<AgendaReceipt> Function(Agenda, SaveMode, int?)? agendaSave;
   FutureOr<String> Function(String, int)? agendaDelete;
   FutureOr<DocumentReceipt> Function(AppDocument, SaveMode, int?)? documentSave;
@@ -48,10 +51,10 @@ class FakeJobTrailRepository implements JobTrailRepository {
     String id,
     int revision,
     ApplicationDraft draft,
-  ) async => _unsupported();
+  ) async => (applicationUpdate ?? _unsupported)(id, revision, draft);
   @override
   Future<String> deleteApplication(String id, int revision) async =>
-      _unsupported();
+      (applicationDelete ?? _unsupported)(id, revision);
   @override
   Future<AgendaReceipt> saveAgenda(
     Agenda agenda,

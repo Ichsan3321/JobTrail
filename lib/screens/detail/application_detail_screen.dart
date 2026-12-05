@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
+import '../../core/theme/app_layout.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_skeleton.dart';
+import '../../widgets/app_task_overlay.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
@@ -97,13 +101,18 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              _DetailHeader(
-                showEdit: application != null,
-                onEdit:
-                    !_actionInProgress &&
-                        store.canEditApplication(applicationId)
-                    ? () => widget.navigation.openEdit(applicationId)
-                    : null,
+              ColoredBox(
+                color: AppColors.white,
+                child: AppContentWidth(
+                  child: _DetailHeader(
+                    showEdit: application != null,
+                    onEdit:
+                        !_actionInProgress &&
+                            store.canEditApplication(applicationId)
+                        ? () => widget.navigation.openEdit(applicationId)
+                        : null,
+                  ),
+                ),
               ),
               if (store.phase == StorePhase.error)
                 Padding(
@@ -126,11 +135,15 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                   ),
                 ),
               Expanded(
-                child: application == null
-                    ? const EmptyState(
+                child: application != null
+                    ? _buildDetails(context, application)
+                    : store.phase == StorePhase.loading && !store.hasSnapshot
+                    ? const _DetailLoading()
+                    : store.phase == StorePhase.error && !store.hasSnapshot
+                    ? const SizedBox.shrink()
+                    : const EmptyState(
                         message: 'Lamaran tidak ditemukan. Silakan kembali.',
-                      )
-                    : _buildDetails(context, application),
+                      ),
               ),
             ],
           ),
@@ -141,9 +154,6 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                 onChangeStatus: _actionInProgress || !_canMutate
                     ? null
                     : () => _runAction(() => _changeStatus(application)),
-                onDelete: _actionInProgress || !_canMutate
-                    ? null
-                    : () => _runAction(() => _deleteApplication(application)),
               ),
       );
     },
@@ -153,15 +163,12 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final actionStore = store;
     final id = application.id;
     final revision = actionStore.applicationRevision(id);
-    final status = await showModalBottomSheet<RecruitmentStatus>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.white,
-      barrierColor: AppColors.navy.withValues(alpha: .65),
-      builder: (_) => _StatusSheet(
+    final status = await showAppTask<RecruitmentStatus>(
+      context,
+      builder: (_, actions) => _StatusSheet(
         application: application,
         initialStatus: _statusDraft ?? application.status,
+        actions: actions,
       ),
     );
     if (!_ownsRoute(actionStore, id) || !_isVisible) return;
@@ -173,6 +180,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     try {
       if (revision == null) {
         actionStore.changeStatus(id, status);
+        widget.navigation.markApplicationUpdated(id);
         return;
       }
       final result = await actionStore.changeStatusRemote(id, revision, status);
@@ -180,6 +188,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       if (!result.snapshotCurrent) {
         _statusReceiptAwaitingSnapshot = result.receipt;
         await _refreshSnapshot();
+      } else {
+        widget.navigation.markApplicationUpdated(id);
       }
     } on RepositoryFailure catch (failure) {
       await _handleRemoteFailure(
@@ -204,37 +214,36 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final actionStore = store;
     final id = application.id;
     final revision = actionStore.applicationRevision(id);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.white,
-        scrollable: true,
-        title: const Text('Hapus lamaran?'),
-        content: Text(
+    final confirmed = await showAppTask<bool>(
+      context,
+      placement: AppTaskPlacement.taskConfirmation,
+      dismissOnBackdrop: true,
+      builder: (context, actions) => AppTaskLayout(
+        key: const ValueKey('detail-delete-confirmation'),
+        title: 'Hapus lamaran?',
+        onDismiss: actions.dismiss,
+        dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+        body: Text(
           'Lamaran ${application.company}, agenda, dan riwayat statusnya '
           'akan dihapus dari Board. Dokumen bersama tetap tersedia.',
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              if (ModalRoute.of(dialogContext)?.isCurrent == true) {
-                Navigator.pop(dialogContext, false);
-              }
-            },
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: RecruitmentStatus.rejected.foreground,
+        footer: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            AppButton(
+              kind: AppButtonKind.secondary,
+              label: 'Batal',
+              onPressed: () => actions.complete(false),
             ),
-            onPressed: () {
-              if (ModalRoute.of(dialogContext)?.isCurrent == true) {
-                Navigator.pop(dialogContext, true);
-              }
-            },
-            child: const Text('Hapus Lamaran'),
-          ),
-        ],
+            AppButton(
+              kind: AppButtonKind.destructive,
+              label: 'Hapus Lamaran',
+              onPressed: () => actions.complete(true),
+            ),
+          ],
+        ),
       ),
     );
     if (!_ownsRoute(actionStore, id) || !_isVisible || confirmed != true) {
@@ -330,6 +339,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     }
     if (_statusReceiptAwaitingSnapshot?.id == id) {
       _statusReceiptAwaitingSnapshot = null;
+      widget.navigation.markApplicationUpdated(id);
       _showMessage(
         'Perubahan status diterima server. Data telah dimuat ulang.',
       );
@@ -366,54 +376,103 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
           (agenda) => !agenda.scheduledAt.isBefore(store.referenceInstantUtc),
         )
         .firstOrNull;
-    return ListView(
-      key: const ValueKey('detail-scroll'),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.lg),
+    final identity = _ApplicationSummary(application: application);
+    final agenda = _RelatedAgenda(
+      agenda: upcomingAgenda ?? agendas.lastOrNull,
+      upcoming: upcomingAgenda != null,
+      onAdd:
+          store.allowsLocalWrites &&
+              agendaEligibleStatuses.contains(application.status)
+          ? () => showAddAgendaSheet(
+              context,
+              store: store,
+              initialApplicationId: applicationId,
+            )
+          : null,
+      onOpen: () => widget.navigation.showTab(
+        AppTab.schedule,
+        applicationId: applicationId,
+      ),
+    );
+    final timeline = _StatusTimeline(
+      // Keep server event order, including events with equal timestamps.
+      history: store.historyFor(applicationId),
+      currentStatus: application.status,
+    );
+    final documents = _LinkedDocuments(application: application, store: store);
+    final notes = _DetailCard(
+      minHeight: 90,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SectionTitle(icon: Icons.notes_rounded, title: 'Catatan'),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            application.notes.trim().isEmpty
+                ? 'Belum ada catatan.'
+                : application.notes,
+            style: AppTypography.body.copyWith(color: AppColors.gray),
+          ),
+        ],
+      ),
+    );
+    final delete = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        key: const ValueKey('detail-delete'),
+        style: TextButton.styleFrom(
+          minimumSize: AppControl.target,
+          foregroundColor: AppColors.error,
+        ),
+        icon: const Icon(Icons.delete_outline),
+        label: const Text('Hapus Lamaran'),
+        onPressed: _actionInProgress || !_canMutate
+            ? null
+            : () => _runAction(() => _deleteApplication(application)),
+      ),
+    );
+    Widget sectionColumn(List<Widget> sections) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ApplicationSummary(application: application, store: store),
-        const SizedBox(height: AppSpacing.sm),
-        _RelatedAgenda(
-          agenda: upcomingAgenda ?? agendas.lastOrNull,
-          upcoming: upcomingAgenda != null,
-          onAdd:
-              store.allowsLocalWrites &&
-                  agendaEligibleStatuses.contains(application.status)
-              ? () => showAddAgendaSheet(
-                  context,
-                  store: store,
-                  initialApplicationId: applicationId,
-                )
-              : null,
-          onOpen: () => widget.navigation.showTab(
-            AppTab.schedule,
-            applicationId: applicationId,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _StatusTimeline(
-          // The wire decoder orders server events by event_no. historyFor
-          // preserves that order for equal timestamps.
-          history: store.historyFor(applicationId),
-          currentStatus: application.status,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _DetailCard(
-          minHeight: 90,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _SectionTitle(icon: Icons.notes_rounded, title: 'Catatan'),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                application.notes.trim().isEmpty
-                    ? 'Belum ada catatan.'
-                    : application.notes,
-                style: AppTypography.body.copyWith(color: AppColors.gray),
-              ),
-            ],
-          ),
-        ),
+        for (var i = 0; i < sections.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          sections[i],
+        ],
       ],
+    );
+    return AppContentWidth(
+      child: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          key: const ValueKey('detail-scroll'),
+          padding: const EdgeInsets.only(
+            top: AppSpacing.xs,
+            bottom: AppSpacing.lg,
+          ),
+          children: [
+            if (constraints.maxWidth >= 880)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: sectionColumn([identity, timeline, notes, delete]),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(flex: 2, child: sectionColumn([agenda, documents])),
+                ],
+              )
+            else
+              sectionColumn([
+                identity,
+                agenda,
+                timeline,
+                documents,
+                notes,
+                delete,
+              ]),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -427,7 +486,7 @@ class _DetailHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
         children: [
           BackButton(style: _iconStyle),
@@ -474,91 +533,40 @@ class _DetailHeader extends StatelessWidget {
 }
 
 class _ApplicationSummary extends StatelessWidget {
-  const _ApplicationSummary({required this.application, required this.store});
+  const _ApplicationSummary({required this.application});
 
   final Application application;
-  final JobTrailStore store;
 
   @override
   Widget build(BuildContext context) {
-    final initials = application.company
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .take(2)
-        .map((word) => word.characters.first)
-        .join()
-        .toUpperCase();
     final status = _DottedStatusChip(
       chipKey: const ValueKey('detail-current-status'),
       status: application.status,
     );
-    final identity = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ExcludeSemantics(
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              initials,
-              style: AppTypography.label.copyWith(color: AppColors.primaryDark),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                application.company,
-                key: const ValueKey('detail-company'),
-                style: AppTypography.section,
-              ),
-              Text(
-                application.position,
-                style: AppTypography.label.copyWith(
-                  color: AppColors.primaryDark,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
     return _DetailCard(
+      color: AppColors.primaryLight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 285 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 18) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    identity,
-                    const SizedBox(height: AppSpacing.xs),
-                    status,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: identity),
-                  const SizedBox(width: AppSpacing.xs),
-                  status,
-                ],
-              );
-            },
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _formatAppliedDate(application.appliedAt),
+                style: AppTypography.label,
+              ),
+              status,
+            ],
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            application.company,
+            key: const ValueKey('detail-company'),
+            style: AppTypography.heading,
+          ),
+          Text(application.position, style: AppTypography.strong),
           const Divider(height: 20, color: AppColors.border),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -574,11 +582,6 @@ class _ApplicationSummary extends StatelessWidget {
                 children: [
                   _Metadata(
                     width: fieldWidth,
-                    label: 'Tanggal melamar',
-                    value: _formatAppliedDate(application.appliedAt),
-                  ),
-                  _Metadata(
-                    width: fieldWidth,
                     label: 'Sumber',
                     value: application.source,
                   ),
@@ -587,42 +590,6 @@ class _ApplicationSummary extends StatelessWidget {
                     label: 'Lokasi & tipe kerja',
                     value:
                         '${application.location} · ${application.workType.label}',
-                  ),
-                  SizedBox(
-                    width: fieldWidth,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Dokumen dipakai',
-                          style: AppTypography.label.copyWith(
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        if (application.documentIds.isEmpty)
-                          Text(
-                            'Belum dicatat',
-                            style: AppTypography.body.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        for (final id in application.documentIds)
-                          if (store.documentById(id) case final document?)
-                            TextButton(
-                              key: ValueKey('detail-document-$id'),
-                              onPressed: () => showDocumentPreview(
-                                context,
-                                store: store,
-                                documentId: id,
-                              ),
-                              child: Text(
-                                '${document.title} · ${document.version}',
-                              ),
-                            )
-                          else
-                            const Text('Dokumen tidak tersedia'),
-                      ],
-                    ),
                   ),
                 ],
               );
@@ -666,6 +633,66 @@ class _ApplicationSummary extends StatelessWidget {
     );
     return 'Rp$amount / bulan';
   }
+}
+
+class _LinkedDocuments extends StatelessWidget {
+  const _LinkedDocuments({required this.application, required this.store});
+  final Application application;
+  final JobTrailStore store;
+
+  @override
+  Widget build(BuildContext context) => _DetailCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle(
+          icon: Icons.description_outlined,
+          title: 'Dokumen dipakai',
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        if (application.documentIds.isEmpty)
+          const Text('Belum dicatat', style: AppTypography.caption),
+        for (final id in application.documentIds)
+          if (store.documentById(id) case final document?)
+            TextButton.icon(
+              key: ValueKey('detail-document-$id'),
+              onPressed: () =>
+                  showDocumentPreview(context, store: store, documentId: id),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: Text('${document.title} · ${document.version}'),
+            )
+          else
+            const Text('Dokumen tidak tersedia'),
+      ],
+    ),
+  );
+}
+
+class _DetailLoading extends StatelessWidget {
+  const _DetailLoading();
+
+  @override
+  Widget build(BuildContext context) => AppContentWidth(
+    child: ListView(
+      children: [
+        AppSkeleton(
+          label: 'Memuat detail lamaran',
+          child: Column(
+            children: [
+              for (final height in [170.0, 94.0, 144.0, 84.0])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: AppSkeletonShape(
+                    height: height,
+                    radius: AppRadius.card,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Metadata extends StatelessWidget {
@@ -997,10 +1024,9 @@ class _DottedStatusChip extends StatelessWidget {
 }
 
 class _DetailActions extends StatelessWidget {
-  const _DetailActions({required this.onChangeStatus, required this.onDelete});
+  const _DetailActions({required this.onChangeStatus});
 
   final VoidCallback? onChangeStatus;
-  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -1010,43 +1036,43 @@ class _DetailActions extends StatelessWidget {
     ),
     child: SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          20,
-          AppSpacing.sm,
-          20,
-          AppSpacing.xs,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton.icon(
-              onPressed: onChangeStatus,
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.expand_more_rounded, size: 18),
-              label: const Text('Ubah Status'),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: RecruitmentStatus.rejected.foreground,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppContentWidth(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SizedBox(
+                  width: MediaQuery.sizeOf(context).width < AppLayout.tablet
+                      ? double.infinity
+                      : 240,
+                  child: AppButton(
+                    onPressed: onChangeStatus,
+                    icon: Icons.expand_more_rounded,
+                    label: 'Ubah Status',
+                  ),
+                ),
               ),
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: const Text('Hapus Lamaran'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
 }
 
 class _StatusSheet extends StatefulWidget {
-  const _StatusSheet({required this.application, required this.initialStatus});
+  const _StatusSheet({
+    required this.application,
+    required this.initialStatus,
+    required this.actions,
+  });
 
   final Application application;
   final RecruitmentStatus initialStatus;
+  final AppTaskActions<RecruitmentStatus> actions;
 
   @override
   State<_StatusSheet> createState() => _StatusSheetState();
@@ -1065,133 +1091,91 @@ class _StatusSheetState extends State<_StatusSheet> {
   };
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, AppSpacing.md),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => AppTaskLayout(
+    key: const ValueKey('detail-status-task'),
+    title: 'Ubah Status Lamaran',
+    onDismiss: widget.actions.dismiss,
+    dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+    body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(AppRadius.chip),
-            ),
-            child: const SizedBox(width: 32, height: 4),
-          ),
-        ),
+        Text(widget.application.company, style: AppTypography.label),
         const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Ubah Status Lamaran',
-                    style: AppTypography.section,
-                  ),
-                  Text(widget.application.company, style: AppTypography.label),
-                ],
-              ),
-            ),
-            IconButton.outlined(
-              tooltip: 'Tutup',
-              onPressed: () {
-                if (ModalRoute.of(context)?.isCurrent == true) {
-                  Navigator.pop(context);
-                }
-              },
-              icon: const Icon(Icons.close_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Flexible(
-          child: RadioGroup<RecruitmentStatus>(
-            groupValue: _selected,
-            onChanged: (status) {
-              if (status != null) setState(() => _selected = status);
-            },
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              children: [
-                for (final status in RecruitmentStatus.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: Material(
-                      clipBehavior: Clip.antiAlias,
-                      color: status == _selected
-                          ? AppColors.primaryLight
-                          : AppColors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.button),
-                        side: BorderSide(
-                          color: status == _selected
-                              ? AppColors.primary
-                              : AppColors.border,
-                        ),
+        RadioGroup<RecruitmentStatus>(
+          groupValue: _selected,
+          onChanged: (status) {
+            if (status != null) setState(() => _selected = status);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final status in RecruitmentStatus.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Material(
+                    clipBehavior: Clip.antiAlias,
+                    color: status == _selected
+                        ? AppColors.primaryLight
+                        : AppColors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.button),
+                      side: BorderSide(
+                        color: status == _selected
+                            ? AppColors.primary
+                            : AppColors.border,
                       ),
-                      child: RadioListTile<RecruitmentStatus>(
-                        key: ValueKey('status-option-${status.name}'),
-                        value: status,
-                        minTileHeight: 48,
-                        minVerticalPadding: 6,
-                        horizontalTitleGap: AppSpacing.xs,
-                        controlAffinity: ListTileControlAffinity.trailing,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                        ),
-                        title: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final badge = _DottedStatusChip(status: status);
-                            final description = Text(
-                              _descriptions[status]!,
-                              style: AppTypography.label.copyWith(
-                                fontWeight: FontWeight.w400,
-                              ),
+                    ),
+                    child: RadioListTile<RecruitmentStatus>(
+                      key: ValueKey('status-option-${status.name}'),
+                      value: status,
+                      minTileHeight: 48,
+                      minVerticalPadding: 6,
+                      horizontalTitleGap: AppSpacing.xs,
+                      controlAffinity: ListTileControlAffinity.trailing,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                      title: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final badge = _DottedStatusChip(status: status);
+                          final description = Text(
+                            _descriptions[status]!,
+                            style: AppTypography.label.copyWith(
+                              fontWeight: FontWeight.w400,
+                            ),
+                          );
+                          if (constraints.maxWidth < 175 ||
+                              MediaQuery.textScalerOf(context).scale(12) > 16) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [badge, description],
                             );
-                            if (constraints.maxWidth < 175 ||
-                                MediaQuery.textScalerOf(context).scale(12) >
-                                    16) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [badge, description],
-                              );
-                            }
-                            return Row(
-                              children: [
-                                badge,
-                                const SizedBox(width: AppSpacing.xs),
-                                Expanded(child: description),
-                              ],
-                            );
-                          },
-                        ),
+                          }
+                          return Row(
+                            children: [
+                              badge,
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(child: description),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
-                const Text(
-                  'Rejected bisa dipilih dari tahap mana pun. '
-                  'Offering menandai tawaran kerja.',
-                  style: AppTypography.label,
                 ),
-              ],
-            ),
+              const Text(
+                'Rejected bisa dipilih dari tahap mana pun. '
+                'Offering menandai tawaran kerja.',
+                style: AppTypography.label,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        FilledButton(
-          onPressed: () {
-            if (ModalRoute.of(context)?.isCurrent == true) {
-              Navigator.pop(context, _selected);
-            }
-          },
-          child: const Text('Simpan Status'),
-        ),
       ],
+    ),
+    footer: AppButton(
+      label: 'Simpan Status',
+      onPressed: () => widget.actions.complete(_selected),
     ),
   );
 }

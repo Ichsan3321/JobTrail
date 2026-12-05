@@ -60,7 +60,8 @@ class AppShell extends StatelessWidget {
                   index: tab.index,
                   children: [
                     home,
-                    LegacyContentWidth(
+                    TickerMode(
+                      enabled: tab == AppTab.board,
                       child: BoardScreen(
                         store: store,
                         navigation: navigation,
@@ -89,7 +90,7 @@ class AppShell extends StatelessWidget {
         ),
         bottomNavigationBar: LegacyContentWidth(
           child: BottomNavbar(
-            showIndicator: tab == AppTab.home,
+            showIndicator: tab == AppTab.home || tab == AppTab.board,
             selectedTab: tab,
             onSelected: navigation.showTab,
           ),

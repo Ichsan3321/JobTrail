@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../data/jobtrail_store.dart';
 import '../../screens/application_form/application_form_screen.dart';
 import '../../screens/detail/application_detail_screen.dart';
-import '../theme/app_layout.dart';
 
 enum AppTab { home, board, schedule, documents, statistics }
 
@@ -19,9 +18,18 @@ class AppNavigation extends ChangeNotifier {
   int _navigationGeneration = 0;
   String? _scheduleApplicationId;
   String? _savedBoardApplicationId;
+  String? _updatedBoardApplicationId;
   AppTab get selectedTab => _selectedTab;
   String? get scheduleApplicationId => _scheduleApplicationId;
   String? get savedBoardApplicationId => _savedBoardApplicationId;
+
+  String? get updatedBoardApplicationId => _updatedBoardApplicationId;
+
+  void markApplicationUpdated(String id) {
+    if (_disposed || store.applicationById(id) == null) return;
+    _updatedBoardApplicationId = id;
+    notifyListeners();
+  }
 
   /// Changes when a new tab or application route takes navigation ownership.
   int get intentGeneration => _navigationGeneration;
@@ -45,12 +53,10 @@ class AppNavigation extends ChangeNotifier {
         name: '/application/detail',
         arguments: applicationId,
       ),
-      builder: (_) => LegacyContentWidth(
-        child: ApplicationDetailScreen(
-          store: store,
-          navigation: this,
-          applicationId: applicationId,
-        ),
+      builder: (_) => ApplicationDetailScreen(
+        store: store,
+        navigation: this,
+        applicationId: applicationId,
       ),
     );
     _detailRoutes.removeWhere(
@@ -83,9 +89,7 @@ class AppNavigation extends ChangeNotifier {
     final savedId = await navigator.push<String>(
       MaterialPageRoute(
         settings: const RouteSettings(name: '/application/add'),
-        builder: (_) => LegacyContentWidth(
-          child: ApplicationFormScreen(store: store, navigation: this),
-        ),
+        builder: (_) => ApplicationFormScreen(store: store, navigation: this),
       ),
     );
     // Add starts from the shell. Its result may select Board only while the
@@ -120,21 +124,20 @@ class AppNavigation extends ChangeNotifier {
     }
     if (!store.allowsLocalWrites) return;
     _navigationGeneration++;
-    await navigator.push<String>(
+    final savedId = await navigator.push<String>(
       MaterialPageRoute(
         settings: RouteSettings(
           name: '/application/edit',
           arguments: applicationId,
         ),
-        builder: (_) => LegacyContentWidth(
-          child: ApplicationFormScreen(
-            store: store,
-            navigation: this,
-            applicationId: applicationId,
-          ),
+        builder: (_) => ApplicationFormScreen(
+          store: store,
+          navigation: this,
+          applicationId: applicationId,
         ),
       ),
     );
+    if (savedId == applicationId) markApplicationUpdated(applicationId);
   }
 
   ModalRoute<dynamic>? get _shellRoute {
@@ -194,25 +197,30 @@ class AppNavigation extends ChangeNotifier {
           });
           return const SizedBox.shrink();
         }
-        return LegacyContentWidth(
-          child: ApplicationFormScreen(
-            store: store,
-            navigation: this,
-            applicationId: applicationId,
-            ownsNavigation: ownsForm,
-            onConnectedSaved: (id) {
-              if (!ownsForm() || !route.isCurrent) {
-                throw StateError('Formulir tidak lagi memiliki navigasi ini.');
-              }
-              confirmedId = id;
-              finishForm(id);
-            },
-          ),
+        return ApplicationFormScreen(
+          store: store,
+          navigation: this,
+          applicationId: applicationId,
+          ownsNavigation: ownsForm,
+          onConnectedSaved: (id) {
+            if (!ownsForm() || !route.isCurrent) {
+              throw StateError('Formulir tidak lagi memiliki navigasi ini.');
+            }
+            confirmedId = id;
+            finishForm(id);
+          },
         );
       },
     );
 
     final savedId = await navigator.push(route);
+    if (applicationId != null &&
+        savedId == applicationId &&
+        savedId == confirmedId &&
+        ownsOrigin() &&
+        origin.isCurrent) {
+      markApplicationUpdated(applicationId);
+    }
     if (applicationId == null &&
         savedId != null &&
         savedId == confirmedId &&

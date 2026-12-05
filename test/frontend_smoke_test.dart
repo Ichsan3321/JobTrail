@@ -335,7 +335,7 @@ void main() {
             )
             .first,
       );
-      await tester.ensureVisible(cardTitle);
+      await Scrollable.ensureVisible(tester.element(cardTitle), alignment: .5);
       await tester.pumpAndSettle();
       await tester.tap(cardTitle);
       await tester.pumpAndSettle();
@@ -359,7 +359,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('Batal'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byKey(const ValueKey('form-discard-task')), findsOneWidget);
       final discard = find.text('Buang perubahan');
       await tester.ensureVisible(discard);
       await tester.tap(discard);

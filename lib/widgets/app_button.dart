@@ -119,6 +119,7 @@ class AppIconButton extends StatelessWidget {
     this.focusNode,
     this.content,
     this.autofocus = false,
+    this.minimumSize = AppControl.target,
   });
 
   final Widget? content;
@@ -127,6 +128,7 @@ class AppIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
   final bool autofocus;
+  final Size minimumSize;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -136,7 +138,7 @@ class AppIconButton extends StatelessWidget {
     focusNode: focusNode,
     autofocus: autofocus,
     style: ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(AppControl.target),
+      minimumSize: WidgetStatePropertyAll(minimumSize),
       animationDuration: AppMotion.duration(context, AppMotion.hover),
       side: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.focused)

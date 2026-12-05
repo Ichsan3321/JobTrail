@@ -9,7 +9,13 @@ import '../core/theme/app_layout.dart';
 import '../core/theme/app_motion.dart';
 import 'app_button.dart';
 
-enum AppTaskPlacement { adaptive, confirmation, sidePanel, contextual }
+enum AppTaskPlacement {
+  adaptive,
+  confirmation,
+  taskConfirmation,
+  sidePanel,
+  contextual,
+}
 
 typedef AppTaskBuilder<T> = Widget Function(
   BuildContext context,
@@ -36,6 +42,7 @@ Future<T?> showAppTask<T>(
   AppTaskPlacement placement = AppTaskPlacement.adaptive,
   FutureOr<bool> Function()? canDismiss,
   bool blurBackdrop = false,
+  bool? dismissOnBackdrop,
   FocusNode? returnFocus,
   BuildContext? anchor,
 }) async {
@@ -55,6 +62,7 @@ Future<T?> showAppTask<T>(
     initialSheet: sheet,
     anchor: anchorRect,
     canDismiss: canDismiss,
+    dismissOnBackdrop: dismissOnBackdrop,
     reducedMotion: AppMotion.reduce(context),
     label: 'Tutup',
     filter: blurBackdrop && !narrow
@@ -84,6 +92,7 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
     required this.initialSheet,
     required this.anchor,
     required this.canDismiss,
+    required this.dismissOnBackdrop,
     required this.reducedMotion,
     required this.label,
     super.filter,
@@ -98,14 +107,18 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
   final bool initialSheet;
   final Rect? anchor;
   final FutureOr<bool> Function()? canDismiss;
+  final bool? dismissOnBackdrop;
   final bool reducedMotion;
   final String label;
   bool _checkingDismissal = false;
 
-  bool get _critical => placement == AppTaskPlacement.confirmation;
+  bool get _critical =>
+      placement == AppTaskPlacement.confirmation ||
+      placement == AppTaskPlacement.taskConfirmation;
 
   @override
-  bool get barrierDismissible => canDismiss == null && !_critical;
+  bool get barrierDismissible =>
+      canDismiss == null && (dismissOnBackdrop ?? !_critical);
 
   @override
   String get barrierLabel => label;
@@ -156,7 +169,8 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     final width = MediaQuery.sizeOf(context).width;
-    final sheet = !_critical && width < AppLayout.tablet;
+    final sheet =
+        placement != AppTaskPlacement.confirmation && width < AppLayout.tablet;
     final panel = placement == AppTaskPlacement.sidePanel && !sheet;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final contextual = placement == AppTaskPlacement.contextual && !sheet;
@@ -415,6 +429,7 @@ class _AppTaskLayoutState extends State<AppTaskLayout> {
               AppIconButton(
                 label: 'Tutup',
                 icon: Icons.close,
+                minimumSize: const Size.square(kMinInteractiveDimension),
                 autofocus: true,
                 onPressed: widget.onDismiss,
               ),

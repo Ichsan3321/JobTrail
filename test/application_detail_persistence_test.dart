@@ -103,7 +103,10 @@ Future<void> _saveStatus(WidgetTester tester) async {
 final _preview = find.byKey(const ValueKey('document-preview-sheet'));
 
 Future<void> _openPreview(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('detail-document-$documentId')));
+  final document = find.byKey(const ValueKey('detail-document-$documentId'));
+  await tester.ensureVisible(document);
+  await tester.pumpAndSettle();
+  await tester.tap(document);
   await tester.pumpAndSettle();
   expect(_preview, findsOneWidget);
 }
@@ -672,7 +675,10 @@ void main() {
     expect(edit.onPressed, isNotNull);
     expect(find.text('Tambah Agenda'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('detail-document-$documentId')));
+    final document = find.byKey(const ValueKey('detail-document-$documentId'));
+    await tester.ensureVisible(document);
+    await tester.pumpAndSettle();
+    await tester.tap(document);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('document-preview-sheet')),
@@ -683,7 +689,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('S03')), findsOneWidget);
 
-    await tester.tap(find.text('Agenda berikutnya'));
+    final agenda = find.text('Agenda berikutnya');
+    await tester.ensureVisible(agenda);
+    await tester.pumpAndSettle();
+    await tester.tap(agenda);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('S05')), findsOneWidget);
     expect(navigation.scheduleApplicationId, appId);
