@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_layout.dart';
+import '../../widgets/app_task_overlay.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
@@ -22,16 +24,24 @@ Future<bool> showDeleteAgendaDialog(
   required JobTrailStore store,
   required Agenda agenda,
   required int? expectedRevision,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (_) => DeleteAgendaDialog(
-        store: store,
-        agenda: agenda,
-        expectedRevision: expectedRevision,
-      ),
-    ) ??
-    false;
+}) async {
+  final task = GlobalKey<_DeleteAgendaDialogState>();
+  return await showAppTask<bool>(
+        context,
+        placement: AppTaskPlacement.taskConfirmation,
+        canDismiss: () {
+          task.currentState?._dismiss();
+          return false;
+        },
+        builder: (_, _) => DeleteAgendaDialog(
+          key: task,
+          store: store,
+          agenda: agenda,
+          expectedRevision: expectedRevision,
+        ),
+      ) ??
+      false;
+}
 
 TextStyle _text(
   double size, {
@@ -314,49 +324,40 @@ class _DeleteAgendaDialogState extends State<DeleteAgendaDialog> {
     final danger = RecruitmentStatus.rejected.foreground;
     final busy = _deleting || _reloading;
     final server = _stage == _Stage.conflict ? store.agendaById(_id) : null;
-    return PopScope(
-      canPop: !busy,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop &&
-            !_closing &&
-            _needsReconcileOnClose &&
-            !store.isRefreshing) {
-          store.refresh();
-        }
-      },
-      child: AlertDialog(
-        key: const ValueKey('agenda-delete-dialog'),
-        title: Text(
-          'Hapus agenda ini?',
-          style: _text(17, weight: FontWeight.w700),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${_describe(widget.agenda)} akan dihapus dari jadwal. '
-                'Lamaran terkait tidak ikut terhapus.',
-                style: _text(14, color: AppColors.gray),
-              ),
-              if (_message != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                _banner(_message!),
-              ],
-              if (server != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Versi terbaru: ${_describe(server)} · '
-                  '${server.locationOrLink}',
-                  key: const ValueKey('agenda-delete-server-version'),
-                  style: _text(12, weight: FontWeight.w600),
-                ),
-              ],
-            ],
+    return AppTaskLayout(
+      key: const ValueKey('agenda-delete-dialog'),
+      title: 'Hapus agenda ini?',
+      onDismiss: _dismiss,
+      dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${_describe(widget.agenda)} akan dihapus dari jadwal. '
+            'Lamaran terkait tidak ikut terhapus.',
+            style: _text(14, color: AppColors.gray),
           ),
-        ),
-        actions: [
+          if (_message != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _banner(_message!),
+          ],
+          if (server != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Versi terbaru: ${_describe(server)} · '
+              '${server.locationOrLink}',
+              key: const ValueKey('agenda-delete-server-version'),
+              style: _text(12, weight: FontWeight.w600),
+            ),
+          ],
+        ],
+      ),
+      footer: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: [
           TextButton(
             key: const ValueKey('agenda-delete-cancel'),
             onPressed: busy ? null : _dismiss,

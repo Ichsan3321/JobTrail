@@ -64,142 +64,76 @@ class ScheduleAgendaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = typeForeground(agenda.type);
-    final card = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 48,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    ScheduleFormat.timeWib(agenda.scheduledAt),
-                    style: _style(15, weight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text('WIB', style: _style(11, color: AppColors.gray)),
-              ],
-            ),
+    final card = Material(
+      color: isPast ? AppColors.surfaceLow : AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('agenda-${agenda.id}'),
+        onTap: onTap,
+        focusColor: AppColors.primaryLight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
           ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Material(
-            color: AppColors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: ValueKey('agenda-${agenda.id}'),
-              onTap: onTap,
-              child: Padding(
-                // Right/top inset is smaller: the 44 px ⋮ target sits there.
-                padding: const EdgeInsets.fromLTRB(16, 6, 4, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(14) > 20
+                    ? 68
+                    : 48,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: typeBackground(agenda.type),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.chip,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.circle,
-                                    size: 6,
-                                    color: foreground,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      agenda.type.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: _style(
-                                        11,
-                                        color: foreground,
-                                        weight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        _menu(),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    // Model has no agenda title yet: fall back to type label.
                     Text(
-                      agenda.type.label,
-                      style: _style(15, weight: FontWeight.w700),
+                      ScheduleFormat.timeWib(agenda.scheduledAt),
+                      style: AppTypography.strong.copyWith(
+                        color: AppColors.primaryDark,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${application.company} · ${application.position}',
-                      style: _style(12, color: AppColors.gray),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.border,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 1),
-                          child: Icon(
-                            Icons.videocam_outlined,
-                            size: 14,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            agenda.locationOrLink,
-                            style: _style(12, weight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
+                    const Text('WIB', style: AppTypography.caption),
                   ],
                 ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      agenda.type.label,
+                      style: AppTypography.label.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(application.company, style: AppTypography.strong),
+                    Text(application.position, style: AppTypography.body),
+                    const SizedBox(height: 4),
+                    Text(agenda.locationOrLink, style: AppTypography.caption),
+                    if (agenda.notes.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(agenda.notes, style: AppTypography.caption),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              _menu(),
+            ],
           ),
         ),
-      ],
+      ),
     );
     if (!isPast) return card;
     return Opacity(
       key: ValueKey('agenda-past-${agenda.id}'),
-      opacity: 0.55,
+      opacity: .88,
       child: card,
     );
   }

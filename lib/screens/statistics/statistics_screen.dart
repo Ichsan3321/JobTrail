@@ -5,6 +5,12 @@ import 'package:flutter/material.dart';
 import '../../core/activity_streak.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_layout.dart';
+import '../../core/theme/app_motion.dart';
+import '../../data/jobtrail_repository.dart';
+import '../../widgets/app_skeleton.dart';
+import '../auth/auth_brand.dart';
+import '../schedule/schedule_format.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
@@ -123,129 +129,124 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     builder: (context, _) {
       final start = _periodStart();
       final apps = store.applicationsInPeriod(start: start);
-      final dist = store.distribution(start: start);
+      final distribution = store.distribution(start: start);
       final total = apps.length;
-
-      return ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.lg,
+      final pending = !store.hasSnapshot && store.phase == StorePhase.loading;
+      final failed = !store.hasSnapshot && store.phase == StorePhase.error;
+      final trend = _WeeklyChart(
+        buckets: pending || failed
+            ? const {}
+            : weeklyTrendBuckets(
+                appliedDates: store.applications.map((app) => app.appliedAt),
+                referenceDate: store.referenceDate,
+                start: start,
+              ),
+      );
+      final summary = _StatisticsPanel(
+        child: _SummaryRow(
+          distribution: distribution,
+          total: total,
+          trend: trend,
         ),
-        children: [
-          // ── Header ──
-          Row(
-            children: [
-              ExcludeSemantics(
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: Image.asset(
-                            'assets/home/logo-background.png',
-                            fit: BoxFit.fill,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 22.3,
-                        top: 9.1,
-                        width: 7,
-                        height: 7,
-                        child: Image.asset('assets/home/logo-dot.png'),
-                      ),
-                      Positioned(
-                        left: 14.3,
-                        top: 17.6,
-                        width: 13.2,
-                        height: 18.7,
-                        child: Image.asset('assets/home/logo-letter.png'),
-                      ),
-                    ],
+      );
+      final achievement = _AchievementMetrics(store: store, start: start);
+      final overview = _DistributionCard(
+        distribution: distribution,
+        total: total,
+        apps: apps,
+      );
+
+      return AppContentWidth(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 860;
+            return ListView(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              children: [
+                const AuthBrand(size: 32, tagline: false),
+                const SizedBox(height: 4),
+                Semantics(
+                  header: true,
+                  child: const Text(
+                    'Statistik',
+                    key: ValueKey('S07'),
+                    style: AppTypography.heading,
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Statistik',
-                      key: const ValueKey('S07'),
-                      style: AppTypography.heading,
-                    ),
-                    Text(
-                      'Pantau perjalanan lamaranmu',
-                      style: AppTypography.body.copyWith(
-                        color: AppColors.gray,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: AppSpacing.sm),
+                _PeriodFilter(
+                  selected: _period,
+                  onSelected: (period) => setState(() => _period = period),
                 ),
-              ),
-            ],
-          ),
-          // Hidden total text for existing test compatibility.
-          Text(
-            'Total: $total',
-            key: const ValueKey('statistics-total'),
-            style: const TextStyle(fontSize: 0, height: 0),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // ── Period filter chips ──
-          _PeriodFilter(
-            selected: _period,
-            onSelected: (period) => setState(() => _period = period),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // ── Empty state ──
-          if (total == 0) ...[
-            const SizedBox(height: AppSpacing.xl),
-            const EmptyState(
-              message: 'Belum ada lamaran pada periode ini.\nTambahkan lamaran untuk melihat statistik.',
-            ),
-          ] else ...[
-            // ── Summary cards ──
-            _SummaryRow(distribution: dist, total: total),
-            const SizedBox(height: AppSpacing.lg),
-
-            // ── Distribution section ──
-            _SectionTitle(title: 'Distribusi Tahapan'),
-            const SizedBox(height: AppSpacing.sm),
-            _DistributionCard(distribution: dist, total: total, apps: apps),
-          ],
-          if (total > 0 || store.applications.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _SectionTitle(title: 'Metrik Pencapaian'),
-            const SizedBox(height: AppSpacing.sm),
-            _AchievementMetrics(store: store, start: start),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          if (total > 0 || start != null) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _SectionTitle(title: 'Tren Lamaran'),
-            const SizedBox(height: AppSpacing.sm),
-            _TrendCard(store: store, start: start),
-          ],
-
-          // Bottom padding so navbar doesn't cover content.
-          const SizedBox(height: AppSpacing.xl),
-        ],
+                const SizedBox(height: AppSpacing.sm),
+                if (pending)
+                  const _StatisticsLoading()
+                else if (failed)
+                  ListTile(
+                    title: Text(
+                      store.failure?.issue.message ??
+                          'Statistik belum dapat dimuat.',
+                    ),
+                    trailing: TextButton(
+                      onPressed: store.refresh,
+                      child: const Text('Muat ulang'),
+                    ),
+                  )
+                else ...[
+                  ExcludeSemantics(
+                    child: Text(
+                      'Total: $total',
+                      key: const ValueKey('statistics-total'),
+                      style: const TextStyle(fontSize: 0, height: 0),
+                    ),
+                  ),
+                  if (total == 0) ...[
+                    const EmptyState(
+                      message: 'Belum ada lamaran pada periode ini.\nTambahkan lamaran untuk melihat statistik.',
+                    ),
+                    if (start != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      _StatisticsPanel(child: trend),
+                    ],
+                    if (store.applications.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      achievement,
+                    ],
+                  ] else if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            children: [
+                              summary,
+                              const SizedBox(height: AppSpacing.sm),
+                              achievement,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(flex: 7, child: overview),
+                      ],
+                    )
+                  else ...[
+                    summary,
+                    const SizedBox(height: AppSpacing.sm),
+                    overview,
+                    const SizedBox(height: AppSpacing.sm),
+                    achievement,
+                  ],
+                ],
+                const SizedBox(height: AppSpacing.lg),
+              ],
+            );
+          },
+        ),
       );
     },
   );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Period filter — accessible ChoiceChip with min 44px touch target
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _PeriodFilter extends StatelessWidget {
   const _PeriodFilter({required this.selected, required this.onSelected});
@@ -253,222 +254,205 @@ class _PeriodFilter extends StatelessWidget {
   final ValueChanged<StatsPeriod> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final period in StatsPeriod.values) ...[
-          _AccessibleFilterChip(
-            label: period.label,
-            isSelected: period == selected,
-            onTap: () => onSelected(period),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ],
-    ),
-  );
-}
-
-class _AccessibleFilterChip extends StatelessWidget {
-  const _AccessibleFilterChip({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: isSelected,
-    label: label,
-    child: Material(
-      color: isSelected ? AppColors.primary : AppColors.white,
-      borderRadius: BorderRadius.circular(AppRadius.chip),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.chip),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
-            ),
-          ),
-          child: Align(
-            alignment: Alignment.center,
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: AppTypography.label.copyWith(
-                color: isSelected ? AppColors.white : AppColors.gray,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide =
+          constraints.maxWidth >= 560 &&
+          MediaQuery.textScalerOf(context).scale(12) < 18;
+      final width = wide
+          ? math.min(152.0, (constraints.maxWidth - 24) / 4)
+          : (constraints.maxWidth - AppSpacing.xs) / 2;
+      return Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: 4,
+        children: [
+          for (final period in StatsPeriod.values)
+            SizedBox(
+              width: width,
+              child: Semantics(
+                button: true,
+                selected: period == selected,
+                label: period.label,
+                child: Material(
+                  borderRadius: BorderRadius.circular(AppRadius.button),
+                  color: period == selected
+                      ? AppColors.primaryDark
+                      : AppColors.white,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.button),
+                    onTap: () => onSelected(period),
+                    focusColor: AppColors.navy.withValues(alpha: .22),
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.button),
+                        border: Border.all(
+                          color: period == selected
+                              ? AppColors.primaryDark
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xs),
+                            child: Text(
+                              period.label,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.label.copyWith(
+                                color: period == selected
+                                    ? AppColors.white
+                                    : AppColors.navy,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
-    ),
+        ],
+      );
+    },
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Summary row: Total, Interview, Offering
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({required this.distribution, required this.total});
-  final Map<RecruitmentStatus, int> distribution;
-  final int total;
+class _StatisticsPanel extends StatelessWidget {
+  const _StatisticsPanel({required this.child});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => Container(
     key: const ValueKey('statistics-summary'),
-    padding: const EdgeInsets.all(20),
+    width: double.infinity,
+    padding: const EdgeInsets.all(AppSpacing.sm),
     decoration: BoxDecoration(
-      color: AppColors.primary,
+      color: AppColors.primaryDark,
       borderRadius: BorderRadius.circular(AppRadius.card),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.primary.withValues(alpha: 0.22),
-          blurRadius: 10,
-          offset: const Offset(0, 6),
-        ),
-      ],
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Ringkasan lamaran',
-                style: AppTypography.body.copyWith(
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            const ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.mint,
-                  shape: BoxShape.circle,
-                ),
-                child: SizedBox.square(dimension: 10),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final stacked =
-                constraints.maxWidth < 250 ||
-                MediaQuery.textScalerOf(context).scale(12) > 18 ||
-                (MediaQuery.textScalerOf(context).scale(12) >= 18 &&
-                    constraints.maxWidth < 300);
-            final metrics = [
-              _SummaryCard(
-                label: 'Total Lamaran',
-                value: '$total',
-                id: 'total',
-              ),
-              _SummaryCard(
-                label: 'Interview saat ini',
-                value: '${distribution[RecruitmentStatus.interview] ?? 0}',
-                id: 'interview',
-              ),
-              _SummaryCard(
-                label: 'Offering',
-                value: '${distribution[RecruitmentStatus.offering] ?? 0}',
-                id: 'offering',
-              ),
-            ];
-            if (stacked) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < metrics.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.sm),
-                    metrics[i],
-                  ],
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < metrics.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: metrics[i]),
-                ],
-              ],
-            );
-          },
-        ),
-      ],
-    ),
+    child: child,
   );
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.label,
-    required this.value,
-    required this.id,
+const _panelLabel = TextStyle(
+  fontSize: 12,
+  fontFamily: AppTypography.bodyFamily,
+  color: AppColors.white,
+);
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.distribution,
+    required this.total,
+    required this.trend,
   });
-  final String label;
-  final String value;
-  final String id;
+  final Map<RecruitmentStatus, int> distribution;
+  final int total;
+  final Widget trend;
 
   @override
   Widget build(BuildContext context) => Column(
-    key: ValueKey('statistics-summary-$id'),
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        value,
-        style: AppTypography.heading.copyWith(
-          fontSize: 28,
-          color: AppColors.white,
-          fontWeight: FontWeight.w700,
-        ),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(12);
+          final metrics = [
+            _SummaryMetric(
+              label: 'Total Lamaran',
+              value: total,
+              id: 'total',
+              main: true,
+            ),
+            _SummaryMetric(
+              label: 'Interview saat ini',
+              value: distribution[RecruitmentStatus.interview] ?? 0,
+              id: 'interview',
+            ),
+            _SummaryMetric(
+              label: 'Offering',
+              value: distribution[RecruitmentStatus.offering] ?? 0,
+              id: 'offering',
+            ),
+          ];
+          return Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final metric in metrics)
+                SizedBox(
+                  width: scale > 16 && constraints.maxWidth < 350
+                      ? constraints.maxWidth
+                      : constraints.maxWidth / 3,
+                  child: metric,
+                ),
+            ],
+          );
+        },
       ),
-      const SizedBox(height: 5),
-      Text(
-        label,
-        style: AppTypography.label.copyWith(
-          color: AppColors.white,
-          fontWeight: FontWeight.w500,
-        ),
+      Divider(
+        height: AppSpacing.lg,
+        color: AppColors.white.withValues(alpha: .64),
       ),
+      trend,
     ],
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Section title
-// ─────────────────────────────────────────────────────────────────────────────
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
+    required this.label,
+    required this.value,
+    required this.id,
+    this.main = false,
+  });
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title});
-  final String title;
+  final String label;
+  final int value;
+  final String id;
+  final bool main;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(title, style: AppTypography.section);
+  Widget build(BuildContext context) {
+    final number = Text(
+      '$value',
+      key: ValueKey('statistics-value-$id'),
+      style: AppTypography.heading.copyWith(
+        fontSize: main ? 36 : 22,
+        color: AppColors.white,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    return Padding(
+      key: ValueKey('statistics-summary-$id'),
+      padding: const EdgeInsets.only(right: 4, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: main
+            ? [Text(label, style: _panelLabel), number]
+            : [number, Text(label, style: _panelLabel)],
+      ),
+    );
+  }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Distribution card with horizontal bars and tap-to-expand detail
-// ─────────────────────────────────────────────────────────────────────────────
+class _DataCard extends StatelessWidget {
+  const _DataCard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: child,
+  );
+}
 
 class _DistributionCard extends StatefulWidget {
   const _DistributionCard({
@@ -485,35 +469,37 @@ class _DistributionCard extends StatefulWidget {
 }
 
 class _DistributionCardState extends State<_DistributionCard> {
-  RecruitmentStatus? _expandedStatus;
+  RecruitmentStatus? _expanded;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
-      color: AppColors.white,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: AppColors.border),
-    ),
+  Widget build(BuildContext context) => _DataCard(
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (int i = 0; i < RecruitmentStatus.values.length; i++) ...[
+        const Text('Distribusi tahapan', style: AppTypography.section),
+        const SizedBox(height: 4),
+        Text(
+          'Status saat ini · ${widget.total} lamaran',
+          style: AppTypography.caption,
+        ),
+        for (final status in RecruitmentStatus.values) ...[
           _DistributionRow(
-            status: RecruitmentStatus.values[i],
-            count: widget.distribution[RecruitmentStatus.values[i]] ?? 0,
+            status: status,
+            count: widget.distribution[status] ?? 0,
             total: widget.total,
-            isExpanded: _expandedStatus == RecruitmentStatus.values[i],
-            onTap: () => setState(() {
-              final status = RecruitmentStatus.values[i];
-              _expandedStatus = _expandedStatus == status ? null : status;
-            }),
-            apps: widget.apps
-                .where((a) => a.status == RecruitmentStatus.values[i])
-                .toList(),
+            expanded: _expanded == status,
+            onTap: () =>
+                setState(() => _expanded = _expanded == status ? null : status),
+            records: widget.apps.where((app) => app.status == status).toList(),
           ),
-          if (i < RecruitmentStatus.values.length - 1)
-            const SizedBox(height: AppSpacing.sm),
+          if (status != RecruitmentStatus.rejected)
+            const Divider(height: 1, color: AppColors.border),
         ],
+        const SizedBox(height: AppSpacing.xs),
+        const Text(
+          'Persentase dibulatkan per status.',
+          style: AppTypography.caption,
+        ),
       ],
     ),
   );
@@ -524,112 +510,146 @@ class _DistributionRow extends StatelessWidget {
     required this.status,
     required this.count,
     required this.total,
-    required this.isExpanded,
+    required this.expanded,
     required this.onTap,
-    required this.apps,
+    required this.records,
   });
   final RecruitmentStatus status;
   final int count;
   final int total;
-  final bool isExpanded;
+  final bool expanded;
   final VoidCallback onTap;
-  final List<Application> apps;
+  final List<Application> records;
 
   @override
   Widget build(BuildContext context) {
-    final percentage = total == 0 ? 0.0 : (count / total * 100);
     final fraction = total == 0 ? 0.0 : count / total;
-
+    final percent = '${(fraction * 100).toStringAsFixed(0)}%';
+    final active = expanded && records.isNotEmpty;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Tappable row for distribution detail.
-        InkWell(
-          onTap: count > 0 ? onTap : null,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                Flexible(child: StatusChip(status: status)),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  '$count',
-                  style: AppTypography.body.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  '${percentage.toStringAsFixed(0)}%',
-                  style: AppTypography.label,
-                ),
-                if (count > 0) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    size: 18,
-                    color: AppColors.gray,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 6,
-            color: status.foreground,
-            backgroundColor: status.background,
-          ),
-        ),
-        // Expanded detail: list of applications with this status.
-        if (isExpanded && apps.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final app in apps)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
+        Semantics(
+          button: count > 0,
+          expanded: count > 0 ? active : null,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: ValueKey('statistics-status-${status.name}'),
+              onTap: count > 0 ? onTap : null,
+              borderRadius: BorderRadius.circular(AppRadius.button),
+              focusColor: AppColors.primaryLight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final showBar =
+                        constraints.maxWidth >= 320 &&
+                        MediaQuery.textScalerOf(context).scale(12) <= 16;
+                    return Row(
                       children: [
-                        const Icon(
-                          Icons.circle,
-                          size: 6,
-                          color: AppColors.gray,
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: status.foreground,
+                            shape: status == RecruitmentStatus.test
+                                ? BoxShape.rectangle
+                                : BoxShape.circle,
+                          ),
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Expanded(
                           child: Text(
-                            '${app.company} · ${app.position}',
+                            status.label,
                             style: AppTypography.label.copyWith(
-                              fontWeight: FontWeight.w400,
+                              color: AppColors.navy,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (showBar) ...[
+                          SizedBox(
+                            width: (constraints.maxWidth * .23).clamp(
+                              64.0,
+                              220.0,
+                            ),
+                            child: ExcludeSemantics(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.line,
+                                ),
+                                child: LinearProgressIndicator(
+                                  key: ValueKey(
+                                    'statistics-bar-${status.name}',
+                                  ),
+                                  value: fraction,
+                                  minHeight: 6,
+                                  color: status.foreground,
+                                  backgroundColor: status.background,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                        Text('$count', style: AppTypography.strong),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(percent, style: AppTypography.caption),
+                        const SizedBox(width: 4),
+                        if (count > 0)
+                          Icon(
+                            active
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                            size: 16,
+                            color: AppColors.primaryDark,
+                          )
+                        else
+                          const SizedBox(width: 16),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: AppMotion.duration(context, AppMotion.expansion),
+          curve: AppMotion.standard,
+          alignment: Alignment.topCenter,
+          child: active
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: status.background,
+                    borderRadius: BorderRadius.circular(AppRadius.button),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final app in records)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(app.company, style: AppTypography.caption),
+                                Text(app.position, style: AppTypography.strong),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
-              ],
-            ),
-          ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Achievement metrics
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _AchievementMetrics extends StatelessWidget {
   const _AchievementMetrics({required this.store, required this.start});
@@ -641,102 +661,115 @@ class _AchievementMetrics extends StatelessWidget {
     final achieved = store.weeklyAchieved;
     final target = store.weeklyGoal.target;
     final progress = store.weeklyProgress;
-    // Activity streak uses the full account snapshot and shared WIB referenceDate,
-    // matching HomeScreen and staying independent of the selected period filter.
     final streak = calculateActivityStreak(
       referenceDate: store.referenceDate,
       appliedDates: store.applications.map((app) => app.appliedAt),
     );
 
-    // Interview conversion: count apps with a recorded Interview event
-    // in StatusHistory. Do NOT assume Offering implies Interview —
-    // only count explicit Interview history entries (JT-BUG-017).
-    final allApps = store.applicationsInPeriod(start: start);
-    final total = allApps.length;
-    final historyEntries = store.history;
+    // A recorded Interview event qualifies each application at most once.
+    final apps = store.applicationsInPeriod(start: start);
+    final periodIds = apps.map((app) => app.id).toSet();
+    final interviewed = {
+      for (final event in store.history)
+        if (event.status == RecruitmentStatus.interview &&
+            periodIds.contains(event.applicationId))
+          event.applicationId,
+    }.length;
+    final end = ScheduleFormat.addDays(store.weeklyGoal.weekStart, 6);
 
-    // Collect IDs with an explicit RecruitmentStatus.interview event.
-    final appIdsWithInterview = <String>{};
-    for (final entry in historyEntries) {
-      if (entry.status == RecruitmentStatus.interview) {
-        appIdsWithInterview.add(entry.applicationId);
-      }
-    }
-    // Filter to only include apps in current period.
-    final periodAppIds = allApps.map((a) => a.id).toSet();
-    final interviewConversionCount = appIdsWithInterview
-        .intersection(periodAppIds)
-        .length;
-    final hasConversionData = total > 0;
-    final conversionRate = hasConversionData
-        ? (interviewConversionCount / total * 100)
-        : null;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-      ),
+    return _DataCard(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Weekly Goal — independent of period filter.
-          _MetricTile(
-            icon: Icons.flag_outlined,
-            iconColor: AppColors.mint,
-            label: 'Target Minggu Ini',
-            value: '$achieved dari $target',
-            trailing: _MiniProgressBar(progress: progress),
-          ),
-          const Divider(height: AppSpacing.lg, color: AppColors.border),
-
-          // Interview conversion — only shown when history data supports it.
-          if (hasConversionData && conversionRate != null) ...[
-            _MetricTile(
-              icon: Icons.trending_up_rounded,
-              iconColor: const Color(0xFF0369A1),
-              label: 'Interview Conversion (tercatat)',
-              value: '${conversionRate.toStringAsFixed(0)}%',
-              subtitle:
-                  '$interviewConversionCount dari $total lamaran'
-                  ' memiliki riwayat interview tercatat',
+          const Text('Metrik pencapaian', style: AppTypography.section),
+          const SizedBox(height: AppSpacing.xs),
+          if (apps.isNotEmpty) ...[
+            Text(
+              'Periode terpilih',
+              style: AppTypography.label.copyWith(color: AppColors.primaryDark),
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 48, bottom: AppSpacing.xs),
-              child: Text(
-                'Riwayat yang belum tercatat dapat membuat angka sebenarnya lebih tinggi.',
-                style: AppTypography.label.copyWith(
-                  fontWeight: FontWeight.w400,
-                  fontSize: 10,
-                  color: AppColors.gray,
-                ),
-              ),
+            const Text(
+              'Interview Conversion (tercatat)',
+              style: AppTypography.strong,
+            ),
+            Text(
+              '${(interviewed / apps.length * 100).toStringAsFixed(0)}%',
+              style: AppTypography.section,
+            ),
+            Text(
+              '$interviewed dari ${apps.length} lamaran memiliki riwayat interview tercatat',
+              style: AppTypography.caption,
+            ),
+            const Text(
+              'Riwayat yang belum tercatat dapat membuat angka sebenarnya lebih tinggi.',
+              style: AppTypography.caption,
             ),
             const Divider(height: AppSpacing.lg, color: AppColors.border),
           ],
-
-          // Response rate — requires explicit response definition.
-          _MetricTile(
-            icon: Icons.reply_rounded,
-            iconColor: AppColors.peach,
-            label: 'Response Rate',
-            value: 'Belum tersedia',
-            subtitle: 'Memerlukan definisi data respons yang disetujui',
-            dimmed: true,
+          Text(
+            'Seluruh akun',
+            style: AppTypography.label.copyWith(color: AppColors.primaryDark),
           ),
-          const Divider(height: AppSpacing.lg, color: AppColors.border),
-
-          // Activity streak — computed from full account snapshot, matching Home.
-          _MetricTile(
-            icon: Icons.local_fire_department_rounded,
-            iconColor: const Color(0xFFEF4444),
-            label: 'Streak Mingguan',
-            value: '${streak.consecutiveWeeks} minggu berturut-turut',
-            subtitle: streak.hasActivity
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            children: [
+              Text('$achieved dari $target', style: AppTypography.section),
+              Text(
+                '${(progress * 100).toStringAsFixed(0)}%',
+                style: AppTypography.label,
+              ),
+            ],
+          ),
+          Text(
+            'Target Minggu Ini · ${ScheduleFormat.shortDayMonth(store.weeklyGoal.weekStart)}'
+            '–${ScheduleFormat.shortDayMonth(end)}',
+            style: AppTypography.caption,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.line),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              color: AppColors.mint,
+              backgroundColor: AppColors.primaryLight,
+              semanticsLabel: 'Target minggu ini',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          const Text('Streak Mingguan', style: AppTypography.label),
+          Text(
+            '${streak.consecutiveWeeks} minggu berturut-turut',
+            style: AppTypography.strong,
+          ),
+          Text(
+            streak.hasActivity
                 ? 'Satu lamaran tercatat membuat minggu aktif. Dihitung dari seluruh riwayat akun.'
                 : 'Belum ada aktivitas lamaran tercatat.',
-            dimmed: !streak.hasActivity,
+            style: AppTypography.caption,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.peachTint,
+              borderRadius: BorderRadius.circular(AppRadius.button),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Response Rate', style: AppTypography.label),
+                  Text('Belum tersedia', style: AppTypography.strong),
+                  Text(
+                    'JobTrail belum memiliki data untuk menghitung tingkat respons.',
+                    style: AppTypography.caption,
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -744,222 +777,181 @@ class _AchievementMetrics extends StatelessWidget {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    this.subtitle,
-    this.trailing,
-    this.dimmed = false,
-  });
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final String? subtitle;
-  final Widget? trailing;
-  final bool dimmed;
+class _WeeklyChart extends StatelessWidget {
+  const _WeeklyChart({required this.buckets});
+  final Map<DateTime, int> buckets;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 20, color: iconColor),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    if (buckets.isEmpty) {
+      return const Text(
+        'Belum ada data tren pada periode ini.',
+        style: _panelLabel,
+      );
+    }
+    final maxCount = buckets.values.fold<int>(0, math.max);
+    final step = math.max(1, (maxCount / 4).ceil());
+    final axisMax = math.max(1, (maxCount / step).ceil()) * step;
+    final plotHeight = MediaQuery.textScalerOf(context).scale(72);
+    final numberHeight = MediaQuery.textScalerOf(context).scale(18);
+    final weeks = buckets.entries.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.xs,
           children: [
-            Text(label, style: AppTypography.label),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: AppTypography.body.copyWith(
-                fontWeight: FontWeight.w600,
-                color: dimmed ? AppColors.gray : AppColors.navy,
-              ),
+            Semantics(
+              header: true,
+              child: const Text('Lamaran per Minggu', style: _panelLabel),
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                style: AppTypography.label.copyWith(
-                  fontWeight: FontWeight.w400,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-            if (trailing != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              trailing!,
-            ],
+            const Text('Mulai Senin', style: _panelLabel),
           ],
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                height: numberHeight + plotHeight,
+                width: MediaQuery.textScalerOf(context)
+                    .scale(8 * '$axisMax'.length.toDouble()),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (var tick = axisMax; tick >= 0; tick -= step)
+                      Positioned(
+                        top:
+                            numberHeight +
+                            plotHeight * (1 - tick / axisMax) -
+                            MediaQuery.textScalerOf(context).scale(8),
+                        left: 0,
+                        child: Text(
+                          '$tick',
+                          style: _panelLabel.copyWith(fontSize: 11),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final minimumSlot = MediaQuery.textScalerOf(context)
+                      .scale(52);
+                  final slotWidth = math.max(
+                    minimumSlot,
+                    constraints.maxWidth / weeks.length,
+                  );
+                  final content = Row(
+                    children: [
+                      for (final entry in weeks)
+                        SizedBox(
+                          width: slotWidth,
+                          child: _WeekBar(
+                            week: entry.key,
+                            count: entry.value,
+                            axisMax: axisMax,
+                            plotHeight: plotHeight,
+                            labelHeight: numberHeight,
+                          ),
+                        ),
+                    ],
+                  );
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: content,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
-class _MiniProgressBar extends StatelessWidget {
-  const _MiniProgressBar({required this.progress});
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(4),
-    child: LinearProgressIndicator(
-      value: progress,
-      minHeight: 8,
-      color: AppColors.mint,
-      backgroundColor: AppColors.primaryLight,
-    ),
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Trend card: bar chart of applications per week, including zero weeks
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _TrendCard extends StatelessWidget {
-  const _TrendCard({required this.store, required this.start});
-  final JobTrailStore store;
-  final DateTime? start;
+class _WeekBar extends StatelessWidget {
+  const _WeekBar({
+    required this.week,
+    required this.count,
+    required this.axisMax,
+    required this.plotHeight,
+    required this.labelHeight,
+  });
+  final DateTime week;
+  final int count;
+  final int axisMax;
+  final double plotHeight;
+  final double labelHeight;
 
   @override
   Widget build(BuildContext context) {
-    final weekBuckets = weeklyTrendBuckets(
-      appliedDates: store.applications.map((app) => app.appliedAt),
-      referenceDate: store.referenceDate,
-      start: start,
-    );
-    if (weekBuckets.isEmpty) {
-      return const EmptyState(message: 'Belum ada data tren pada periode ini.');
-    }
-    final filledWeeks = weekBuckets.keys.toList();
-
-    final maxCount = weekBuckets.values.fold<int>(0, (a, b) => math.max(a, b));
-
-    // For many weeks, make the chart horizontally scrollable.
-    final useScroll = filledWeeks.length > 6;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-      ),
+    final height = plotHeight * count / axisMax;
+    final date = ScheduleFormat.dayMonth(week);
+    return Semantics(
+      label: 'Minggu mulai $date, $count lamaran',
+      excludeSemantics: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Lamaran per Minggu', style: AppTypography.label),
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 110 + MediaQuery.textScalerOf(context).scale(30),
-            child: useScroll
-                ? SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: _buildBars(filledWeeks, weekBuckets, maxCount),
+          Container(
+            height: plotHeight + labelHeight,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: AppColors.white.withValues(alpha: .72),
+                ),
+              ),
+            ),
+            alignment: Alignment.bottomCenter,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count', style: _panelLabel),
+                if (count > 0)
+                  Container(
+                    key: ValueKey('statistics-week-${week.toIso8601String()}'),
+                    width: 24,
+                    height: height,
+                    decoration: const BoxDecoration(
+                      color: AppColors.mint,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(AppRadius.line),
+                      ),
                     ),
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: _buildBars(filledWeeks, weekBuckets, maxCount),
                   ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(date, style: _panelLabel, textAlign: TextAlign.center),
           ),
         ],
       ),
     );
   }
-
-  List<Widget> _buildBars(
-    List<DateTime> weeks,
-    Map<DateTime, int> buckets,
-    int maxCount,
-  ) {
-    final useFixed = weeks.length > 6;
-    return [
-      for (int i = 0; i < weeks.length; i++) ...[
-        if (useFixed)
-          SizedBox(
-            width: 48,
-            child: _TrendBar(
-              weekStart: weeks[i],
-              count: buckets[weeks[i]]!,
-              maxCount: maxCount,
-            ),
-          )
-        else
-          Expanded(
-            child: _TrendBar(
-              weekStart: weeks[i],
-              count: buckets[weeks[i]]!,
-              maxCount: maxCount,
-            ),
-          ),
-        if (i < weeks.length - 1) const SizedBox(width: 6),
-      ],
-    ];
-  }
 }
 
-class _TrendBar extends StatelessWidget {
-  const _TrendBar({
-    required this.weekStart,
-    required this.count,
-    required this.maxCount,
-  });
-  final DateTime weekStart;
-  final int count;
-  final int maxCount;
+class _StatisticsLoading extends StatelessWidget {
+  const _StatisticsLoading();
 
   @override
-  Widget build(BuildContext context) {
-    final fraction = maxCount == 0 ? 0.0 : count / maxCount;
-    final barHeight = math.max(fraction * 100, 4.0);
-    final weekLabel =
-        '${weekStart.day.toString().padLeft(2, '0')}/${weekStart.month.toString().padLeft(2, '0')}';
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
+  Widget build(BuildContext context) => const AppSkeleton(
+    label: 'Memuat statistik',
+    child: Column(
       children: [
-        Text(
-          '$count',
-          style: AppTypography.label.copyWith(
-            fontSize: 11,
-            color: count > 0 ? AppColors.primary : AppColors.gray,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: count > 0
-                ? AppColors.primary.withValues(alpha: 0.75)
-                : AppColors.border,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          weekLabel,
-          style: AppTypography.label.copyWith(fontSize: 10),
-          textAlign: TextAlign.center,
-        ),
+        AppSkeletonShape(height: 220, radius: AppRadius.card),
+        SizedBox(height: AppSpacing.sm),
+        AppSkeletonShape(height: 250, radius: AppRadius.card),
+        SizedBox(height: AppSpacing.sm),
+        AppSkeletonShape(height: 132, radius: AppRadius.card),
       ],
-    );
-  }
+    ),
+  );
 }

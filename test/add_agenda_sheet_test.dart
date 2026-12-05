@@ -144,7 +144,7 @@ void main() {
     expect(saved.notes, 'Bawa portofolio');
 
     expect(find.text('Agenda tersimpan: Rab, 18 Nov, 10.00 WIB'), findsOne);
-    expect(find.text('RAB, 18 NOV', skipOffstage: false), findsOneWidget);
+    expect(find.text('Rabu, 18 Nov', skipOffstage: false), findsOneWidget);
     expect(_key('agenda-${saved.id}'), findsOneWidget);
     // Only the new date is listed (date selected after save).
     expect(_key('agenda-agenda-arunika'), findsNothing);
@@ -375,7 +375,7 @@ void main() {
     await _fillRest(tester);
     await _tapInSheet(tester, 'agenda-save');
     expect(store.agendas.last.scheduledAt, DateTime.utc(2026, 12, 3, 3));
-    expect(find.text('KAM, 3 DES', skipOffstage: false), findsOneWidget);
+    expect(find.text('Kamis, 3 Des', skipOffstage: false), findsOneWidget);
 
     await _shiftWeek(tester, 4); // 27 Des 2026 – 2 Jan 2027
     for (final d in ['2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02']) {
@@ -389,7 +389,7 @@ void main() {
     await _tapInSheet(tester, 'agenda-save');
     // 1 Jan 2027 10.00 WIB == 1 Jan 03.00 UTC.
     expect(store.agendas.last.scheduledAt, DateTime.utc(2027, 1, 1, 3));
-    expect(find.text('JUM, 1 JAN', skipOffstage: false), findsOneWidget);
+    expect(find.text('Jumat, 1 Jan', skipOffstage: false), findsOneWidget);
     expect(_key('schedule-day-2027-01-01'), findsOneWidget);
   });
 
@@ -406,7 +406,7 @@ void main() {
     await _tapInSheet(tester, 'agenda-save');
     // 19 Nov 00.30 WIB == 18 Nov 17.30 UTC, shown on 19 Nov.
     expect(store.agendas.last.scheduledAt, DateTime.utc(2026, 11, 18, 17, 30));
-    expect(find.text('KAM, 19 NOV', skipOffstage: false), findsOneWidget);
+    expect(find.text('Kamis, 19 Nov', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('saved agenda syncs to Home Jadwal Terdekat via store', (

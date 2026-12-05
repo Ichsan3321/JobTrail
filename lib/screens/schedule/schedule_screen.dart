@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_layout.dart';
+import '../../widgets/app_skeleton.dart';
+import '../auth/auth_brand.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_store.dart';
+import '../../data/jobtrail_repository.dart';
 import '../../models/agenda.dart';
 import 'add_agenda_sheet.dart';
 import 'agenda_action_gate.dart';
@@ -376,52 +380,128 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           ? dayFiltered
           : dayFiltered.where((a) => a.type == _type).toList();
 
-      return ListView(
-        key: const ValueKey('S05'),
-        // Horizontal page inset is applied per child so the week strip can
-        // bleed into it on narrow screens (44 px cells, JT-BUG-007).
-        padding: const EdgeInsets.fromLTRB(0, 8, 0, AppSpacing.xl),
+      final waiting = !store.hasSnapshot && store.phase == StorePhase.loading;
+      final failed = !store.hasSnapshot && store.phase == StorePhase.error;
+      final calendar = _calendar(
+        days,
+        weekStart,
+        weekEnd,
+        today,
+        base,
+        datesResolved: !waiting && !failed,
+      );
+      final agenda = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _inset(_titleRow()),
-          if (store.hasUnreconciledAgendaMutation)
-            _inset(
-              ListTile(
-                key: const ValueKey('schedule-action-recovery'),
-                title: const Text('Periksa hasil perubahan agenda'),
-                trailing: TextButton(
-                  onPressed: store.isRefreshing || store.isMutating
-                      ? null
-                      : store.refresh,
-                  child: const Text('Muat ulang'),
+          Text(
+            appFilter == null ? 'Agenda minggu ini' : 'Agenda terkait',
+            style: AppTypography.section,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          if (waiting)
+            const _AgendaLoading()
+          else if (failed)
+            ListTile(
+              title: Text(
+                store.failure?.issue.message ?? 'Jadwal belum dapat dimuat.',
+              ),
+              trailing: TextButton(
+                onPressed: store.refresh,
+                child: const Text('Muat ulang'),
+              ),
+            )
+          else ...[
+            _typeFilter(base),
+            const SizedBox(height: AppSpacing.sm),
+            ...(visible.isEmpty
+                ? _emptyGroup(selected)
+                : _groups(visible, today)),
+          ],
+        ],
+      );
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= AppLayout.desktop;
+          final narrow = constraints.maxWidth < 344;
+          final calendarSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              calendar,
+              const SizedBox(height: AppSpacing.sm),
+              if (!waiting && !failed)
+                narrow
+                    ? _inset(_summary(today, scoped, base, dayFiltered))
+                    : _summary(today, scoped, base, dayFiltered),
+            ],
+          );
+          return ListView(
+            key: const ValueKey('S05'),
+            padding: const EdgeInsets.only(
+              top: AppSpacing.md,
+              bottom: AppSpacing.lg,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.maxContent,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _inset(_titleRow()),
+                      if (store.hasUnreconciledAgendaMutation)
+                        _inset(
+                          ListTile(
+                            key: const ValueKey('schedule-action-recovery'),
+                            title: const Text('Periksa hasil perubahan agenda'),
+                            trailing: TextButton(
+                              onPressed: store.isRefreshing || store.isMutating
+                                  ? null
+                                  : store.refresh,
+                              child: const Text('Muat ulang'),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (appFilter != null) ...[
+                        _inset(
+                          _relatedBanner(filterApp?.company ?? 'lamaran ini'),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _inset(agenda),
+                      ] else if (wide)
+                        _inset(
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 4, child: calendarSection),
+                              const SizedBox(width: AppSpacing.lg),
+                              Expanded(flex: 6, child: agenda),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        if (narrow)
+                          calendarSection
+                        else
+                          _inset(calendarSection),
+                        const SizedBox(height: AppSpacing.md),
+                        _inset(agenda),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          const SizedBox(height: AppSpacing.md),
-          if (appFilter != null)
-            // Related-application view (from S03 "Agenda Terkait").
-            _inset(_relatedBanner(filterApp?.company ?? 'lamaran ini'))
-          else ...[
-            _inset(_monthRow(weekStart, weekEnd, today)),
-            const SizedBox(height: AppSpacing.md),
-            _weekStrip(days, today, base),
-            const SizedBox(height: AppSpacing.md),
-            _inset(_summary(today, scoped, base, dayFiltered)),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          _inset(_typeFilter(base)),
-          const SizedBox(height: AppSpacing.md),
-          for (final child
-              in visible.isEmpty
-                  ? _emptyGroup(selected)
-                  : _groups(visible, today))
-            _inset(child),
-          _inset(_planningNote()),
-        ],
+            ],
+          );
+        },
       );
     },
   );
 
-  static const _pageInset = 20.0;
+  static const _pageInset = AppSpacing.md;
   static const _minTarget = 44.0;
 
   static Widget _inset(Widget child) => Padding(
@@ -429,57 +509,75 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     child: child,
   );
 
-  Widget _titleRow() => Row(
+  Widget _titleRow() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      // Same official logo assets as S01 Home (no shared logo widget yet).
+      Row(
+        children: [
+          const Expanded(child: AuthBrand(size: 32, tagline: false)),
+          const SizedBox(width: AppSpacing.xs),
+          _addButton(),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.xs),
       Semantics(
-        label: 'JobTrail',
-        image: true,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset('assets/home/logo-background.png'),
-              ),
-              Positioned(
-                left: 20.3,
-                top: 8.3,
-                width: 6.4,
-                height: 6.4,
-                child: Image.asset('assets/home/logo-dot.png'),
-              ),
-              Positioned(
-                left: 13,
-                top: 16,
-                width: 12,
-                height: 17,
-                child: Image.asset('assets/home/logo-letter.png'),
-              ),
-            ],
-          ),
-        ),
+        header: true,
+        child: const Text('Jadwal Seleksi', style: AppTypography.heading),
       ),
-      const SizedBox(width: AppSpacing.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Jadwal Seleksi', style: _text(20, weight: FontWeight.w800)),
-            const SizedBox(height: 2),
-            Text(
-              'Agenda tes & interview lamaranmu',
-              style: _text(12, color: AppColors.gray),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      _addButton(),
     ],
   );
+
+  Widget _calendar(
+    List<DateTime> days,
+    DateTime weekStart,
+    DateTime weekEnd,
+    DateTime today,
+    List<Agenda> agendas, {
+    required bool datesResolved,
+  }) {
+    final last = days.last;
+    final first = weekStart.month == last.month
+        ? '${weekStart.day}'
+        : ScheduleFormat.dayMonth(weekStart);
+    final weekLabel = '$first–${ScheduleFormat.dayMonth(last)} · WIB';
+    return Material(
+      color: AppColors.primaryLight,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.xs,
+              4,
+            ),
+            child: _monthRow(weekStart, weekEnd, today),
+          ),
+          _weekStrip(days, today, agendas, datesResolved: datesResolved),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.xs,
+              runSpacing: 4,
+              children: [
+                if (datesResolved)
+                  const Text('• Ada agenda', style: AppTypography.caption),
+                Text(weekLabel, style: AppTypography.caption),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   static const _addUnavailableHint = 'Tersedia setelah data terbaru dimuat';
 
@@ -489,6 +587,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Widget _addButton() {
     final enabled = _canAdd;
     final theme = Theme.of(context);
+    final showLabel =
+        MediaQuery.sizeOf(context).width >= 345 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 20;
     return Tooltip(
       message: enabled ? 'Tambah agenda' : _addUnavailableHint,
       excludeFromSemantics: true,
@@ -502,21 +603,41 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: Material(
           key: const ValueKey('schedule-add-surface'),
           color: enabled
-              ? AppColors.primary
+              ? AppColors.primaryDark
               : theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(AppRadius.button),
           child: InkWell(
             key: const ValueKey('schedule-add'),
             borderRadius: BorderRadius.circular(AppRadius.button),
             onTap: enabled ? _openAddSheet : null,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Icon(
-                Icons.add,
-                key: const ValueKey('schedule-add-icon'),
-                color: enabled ? AppColors.white : theme.disabledColor,
-                size: 22,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.add,
+                      key: const ValueKey('schedule-add-icon'),
+                      color: enabled ? AppColors.white : theme.disabledColor,
+                      size: 22,
+                    ),
+                    if (showLabel) ...[
+                      const SizedBox(width: 4),
+                      ExcludeSemantics(
+                        child: Text(
+                          'Tambah Agenda',
+                          style: AppTypography.strong.copyWith(
+                            color: enabled
+                                ? AppColors.white
+                                : theme.disabledColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -539,7 +660,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text(
                 // Month of the week's midpoint, so cross-month weeks read well.
                 ScheduleFormat.monthYear(ScheduleFormat.addDays(weekStart, 3)),
-                style: _text(16, weight: FontWeight.w700),
+                style: AppTypography.section,
               ),
               const SizedBox(height: 2),
               Text(
@@ -610,39 +731,45 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// Seven equal slots; each whole slot (incl. the 3 px visual gap) is the
   /// tap target. On narrow screens the strip eats into the page inset so a
   /// slot never drops below 44 px (320 → 6 px inset, 393 → 20 px as Figma).
-  Widget _weekStrip(List<DateTime> days, DateTime today, List<Agenda> base) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final inset = ((constraints.maxWidth - 7 * _minTarget) / 2).clamp(
-            0.0,
-            _pageInset - 3,
-          );
-          return Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final day in days)
-                  Expanded(
-                    child: _dayChip(
-                      day,
-                      isToday: day == today,
-                      isSelected: day == _selectedDate,
-                      enabled: ScheduleFormat.isInRange(day),
-                      agendas: base.where((a) => _dateOf(a) == day).toList(),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
+  Widget _weekStrip(
+    List<DateTime> days,
+    DateTime today,
+    List<Agenda> base, {
+    required bool datesResolved,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final inset = ((constraints.maxWidth - 7 * _minTarget) / 2).clamp(
+        0.0,
+        _pageInset - 3,
       );
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final day in days)
+              Expanded(
+                child: _dayChip(
+                  day,
+                  isToday: day == today,
+                  isSelected: day == _selectedDate,
+                  enabled: ScheduleFormat.isInRange(day),
+                  datesResolved: datesResolved,
+                  agendas: base.where((a) => _dateOf(a) == day).toList(),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 
   Widget _dayChip(
     DateTime day, {
     required bool isToday,
     required bool isSelected,
     required bool enabled,
+    required bool datesResolved,
     required List<Agenda> agendas,
   }) {
     final Color background;
@@ -676,13 +803,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         isSelected
             ? AppColors.white
             : ScheduleAgendaCard.typeForeground(a.type),
-      if (agendas.isEmpty && isToday)
-        isSelected ? AppColors.white : AppColors.primary,
     ];
     final label = [
       ScheduleFormat.dayMonthLong(day),
       if (isToday) 'hari ini',
-      '${agendas.length} agenda',
+      if (datesResolved) '${agendas.length} agenda',
       if (isSelected) 'terpilih',
       if (!enabled) 'di luar rentang',
     ].join(', ');
@@ -698,11 +823,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       child: InkWell(
         key: ValueKey('schedule-day-${day.toIso8601String().substring(0, 10)}'),
         onTap: onTap,
+        focusColor: AppColors.primaryDark.withValues(alpha: .2),
         borderRadius: radius,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             minWidth: _minTarget,
-            minHeight: _minTarget,
+            minHeight: 68,
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -712,54 +838,63 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 borderRadius: radius,
                 border: Border.all(color: border, width: isToday ? 1.5 : 1),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        ScheduleFormat.dayShort(day),
-                        style: _text(
-                          10,
-                          color: labelColor,
-                          weight: FontWeight.w600,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 68),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          ScheduleFormat.dayLong(day).substring(0, 3),
+                          style: _text(
+                            10,
+                            color: labelColor,
+                            weight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${day.day}',
-                        style: _text(
-                          16,
-                          color: dateColor,
-                          weight: FontWeight.w700,
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${day.day}',
+                          style: _text(
+                            16,
+                            color: dateColor,
+                            weight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      height: 6,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (final (i, color) in dots.indexed) ...[
-                            if (i > 0) const SizedBox(width: 3),
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: color,
-                                shape: BoxShape.circle,
+                      const SizedBox(height: 4),
+                      if (isToday)
+                        FittedBox(
+                          child: Text(
+                            'Kini',
+                            style: _text(10, color: labelColor),
+                          ),
+                        ),
+                      if (dots.isNotEmpty)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (final color in dots)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 1,
+                                ),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 5,
+                                  color: color,
+                                ),
                               ),
-                            ),
                           ],
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -821,44 +956,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       detail = parts.join(' · ');
     }
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.calendar_today_outlined,
-              size: 20,
-              color: AppColors.primary,
-            ),
+          Text(
+            title,
+            key: const ValueKey('schedule-summary-title'),
+            style: AppTypography.strong,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  key: const ValueKey('schedule-summary-title'),
-                  style: _text(14, weight: FontWeight.w700),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  detail,
-                  key: const ValueKey('schedule-summary-detail'),
-                  style: _text(12, color: AppColors.gray),
-                ),
-              ],
-            ),
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            key: const ValueKey('schedule-summary-detail'),
+            style: AppTypography.caption,
           ),
         ],
       ),
@@ -903,12 +1019,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     bool active,
     VoidCallback onTap,
   ) {
-    final color = active ? AppColors.white : AppColors.navy;
+    final color = active ? AppColors.primaryDark : AppColors.navy;
     return Semantics(
       selected: active,
       child: Material(
-        color: active ? AppColors.primary : AppColors.white,
-        shape: StadiumBorder(
+        color: active ? AppColors.primaryLight : AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
           side: BorderSide(
             color: active ? AppColors.primary : AppColors.border,
           ),
@@ -920,7 +1037,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.xs,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -928,7 +1048,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     child: Text(
                       label,
                       overflow: TextOverflow.ellipsis,
-                      style: _text(13, color: color, weight: FontWeight.w700),
+                      style: _text(12, color: color, weight: FontWeight.w700),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -957,39 +1077,38 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ? 'Hari ini'
         : diff == 1
         ? 'Besok'
-        : null;
+        : 'Mendatang';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Wrap(
         spacing: AppSpacing.xs,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            ScheduleFormat.groupHeader(date),
+            ScheduleFormat.longDayMonth(date),
             style: _text(12, color: AppColors.gray, weight: FontWeight.w700),
           ),
-          if (badge != null)
-            Container(
-              key: isPast
-                  ? ValueKey(
-                      'schedule-past-badge-${date.toIso8601String().substring(0, 10)}',
-                    )
-                  : null,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: isPast ? AppColors.border : AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(AppRadius.chip),
-              ),
-              child: Text(
-                badge,
-                style: _text(
-                  10,
-                  color: isPast ? AppColors.gray : AppColors.primaryDark,
-                  weight: FontWeight.w700,
-                ),
+          Container(
+            key: isPast
+                ? ValueKey(
+                    'schedule-past-badge-${date.toIso8601String().substring(0, 10)}',
+                  )
+                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isPast ? AppColors.border : AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppRadius.chip),
+            ),
+            child: Text(
+              badge,
+              style: _text(
+                10,
+                color: isPast ? AppColors.gray : AppColors.primaryDark,
+                weight: FontWeight.w700,
               ),
             ),
+          ),
         ],
       ),
     );
@@ -1028,7 +1147,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
-            ScheduleFormat.groupHeader(date),
+            ScheduleFormat.longDayMonth(date),
             style: _text(12, color: AppColors.gray, weight: FontWeight.w700),
           ),
         ),
@@ -1100,40 +1219,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       const SizedBox(height: AppSpacing.md),
     ];
   }
-
-  Widget _planningNote() => CustomPaint(
-    painter: _DashedBorderPainter(),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Text(
-        'Rancangan Week 11: pengingat ditampilkan sebagai rencana. Notifikasi '
-        'push dan sinkronisasi kalender direncanakan pada tahap implementasi.',
-        style: _text(11, color: AppColors.gray),
-      ),
-    ),
-  );
 }
 
-/// Dashed outline for the Planning Note (Figma `270:4083`).
-class _DashedBorderPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(AppRadius.button),
-    );
-    canvas.drawRRect(rrect, Paint()..color = AppColors.white);
-    final stroke = Paint()
-      ..color = AppColors.border
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 7) {
-        canvas.drawPath(metric.extractPath(d, d + 4), stroke);
-      }
-    }
-  }
+class _AgendaLoading extends StatelessWidget {
+  const _AgendaLoading();
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => const AppSkeleton(
+    key: ValueKey('schedule-loading'),
+    label: 'Memuat jadwal',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppSkeletonShape(width: 152, height: 44, radius: AppRadius.button),
+        SizedBox(height: AppSpacing.md),
+        AppSkeletonShape(height: 104, radius: AppRadius.card),
+        SizedBox(height: AppSpacing.sm),
+        AppSkeletonShape(height: 104, radius: AppRadius.card),
+      ],
+    ),
+  );
 }

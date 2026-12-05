@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jobtrail/app.dart';
 import 'package:jobtrail/data/jobtrail_repository.dart';
+import 'package:jobtrail/models/agenda.dart';
 import 'package:jobtrail/models/application.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/models/status_history.dart';
@@ -17,6 +18,7 @@ void main() {
     query['write'],
     seed: demoSnapshot(empty: view == 'empty', longText: longText),
     view: view,
+    longText: longText,
   );
   runApp(
     JobTrailApp(
@@ -28,10 +30,16 @@ void main() {
 }
 
 class _WorkflowFixture {
-  _WorkflowFixture(this._firstWrite, {required this.seed, required this.view});
+  _WorkflowFixture(
+    this._firstWrite, {
+    required this.seed,
+    required this.view,
+    required this.longText,
+  });
 
   final JobTrailSnapshot seed;
   final String view;
+  final bool longText;
   final String? _firstWrite;
 
   FakeJobTrailRepository newRepository() {
@@ -64,6 +72,21 @@ class _WorkflowFixture {
         ),
       ...seed.history,
     ];
+    final agendas = {
+      for (final entry in seed.agendas)
+        entry.id: Agenda(
+          id: entry.id,
+          applicationId: entry.applicationId,
+          type: entry.type,
+          scheduledAt: entry.scheduledAt,
+          locationOrLink: longText && entry.id == 'nusa-interview'
+              ? 'Ruang Rapat Nusantara, Gedung Kolaborasi Karier Lantai 12, Jakarta Selatan'
+              : entry.locationOrLink,
+          notes: entry.notes,
+          revision: 1,
+        ),
+    };
+    final agendaCreates = <String, Agenda>{};
     final createReceipts = <String, int>{};
     var readCount = 0;
     var writeFailure = _firstWrite;
@@ -98,6 +121,30 @@ class _WorkflowFixture {
       return application;
     }
 
+    Agenda atRevision(Agenda agenda, int revision) => Agenda(
+      id: agenda.id,
+      applicationId: agenda.applicationId,
+      type: agenda.type,
+      scheduledAt: agenda.scheduledAt,
+      locationOrLink: agenda.locationOrLink,
+      notes: agenda.notes,
+      revision: revision,
+    );
+
+    void checkAgendaRevision(String id, int? expected) {
+      final stored = agendas[id];
+      if (stored == null) {
+        throw const RepositoryFailure(RepositoryIssue.unavailable);
+      }
+      if (stored.revision != expected || writeFailure == 'conflict') {
+        if (writeFailure == 'conflict') {
+          writeFailure = null;
+          agendas[id] = atRevision(stored, stored.revision! + 1);
+        }
+        throw const RepositoryFailure(RepositoryIssue.revisionConflict);
+      }
+    }
+
     void afterWrite() {
       if (writeFailure == 'receipt') {
         writeFailure = null;
@@ -126,13 +173,13 @@ class _WorkflowFixture {
           referenceDate: seed.referenceDate,
           referenceInstantUtc: seed.referenceInstantUtc,
           applications: applications.values,
-          agendas: seed.agendas.where(
+          agendas: agendas.values.where(
             (agenda) => applications.containsKey(agenda.applicationId),
           ),
           documents: seed.documents,
           history: history,
           applicationRevisions: revisions,
-          hasEntityRevisions: seed.hasEntityRevisions,
+          hasEntityRevisions: true,
         );
       })
       ..create = (id, draft) async {
@@ -170,11 +217,46 @@ class _WorkflowFixture {
         afterWrite();
         return (id: id, revision: revision + 1);
       }
+      ..agendaSave = (agenda, mode, expected) async {
+        await beforeWrite();
+        if (!applications.containsKey(agenda.applicationId)) {
+          throw const RepositoryFailure(RepositoryIssue.unavailable);
+        }
+        if (mode == SaveMode.create) {
+          if (agendaCreates[agenda.id] case final existing?) {
+            if (existing.applicationId != agenda.applicationId ||
+                existing.type != agenda.type ||
+                existing.scheduledAt != agenda.scheduledAt ||
+                existing.locationOrLink != agenda.locationOrLink ||
+                existing.notes != agenda.notes) {
+              throw const RepositoryFailure(RepositoryIssue.createConflict);
+            }
+            return (id: agenda.id, revision: existing.revision, replayed: true);
+          }
+          final created = atRevision(agenda, 1);
+          agendas[agenda.id] = agendaCreates[agenda.id] = created;
+          afterWrite();
+          return (id: created.id, revision: created.revision, replayed: false);
+        }
+        checkAgendaRevision(agenda.id, expected);
+        final updated = atRevision(agenda, expected! + 1);
+        agendas[updated.id] = updated;
+        afterWrite();
+        return (id: updated.id, revision: updated.revision, replayed: false);
+      }
+      ..agendaDelete = (id, expected) async {
+        await beforeWrite();
+        checkAgendaRevision(id, expected);
+        agendas.remove(id);
+        afterWrite();
+        return id;
+      }
       ..applicationDelete = (id, revision) async {
         await beforeWrite();
         checkRevision(id, revision);
         applications.remove(id);
         revisions.remove(id);
+        agendas.removeWhere((_, agenda) => agenda.applicationId == id);
         history.removeWhere((event) => event.applicationId == id);
         afterWrite();
         return id;

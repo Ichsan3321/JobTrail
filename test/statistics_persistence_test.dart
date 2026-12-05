@@ -65,16 +65,8 @@ Future<void> _triggerAccountRefresh(WidgetTester tester) async {
   await _openStatistics(tester);
 }
 
-String _summaryValue(WidgetTester tester, String id) => tester
-    .widget<Text>(
-      find
-          .descendant(
-            of: find.byKey(ValueKey('statistics-summary-$id')),
-            matching: find.byType(Text),
-          )
-          .first,
-    )
-    .data!;
+String _summaryValue(WidgetTester tester, String id) =>
+    tester.widget<Text>(find.byKey(ValueKey('statistics-value-$id'))).data!;
 
 void main() {
   testWidgets('empty connected snapshot shows empty state with no demo data', (

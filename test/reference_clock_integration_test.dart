@@ -95,8 +95,8 @@ void main() {
     expect(navigation.selectedTab.name, 'board');
     await tester.tap(find.byKey(const ValueKey('nav-schedule')));
     await tester.pumpAndSettle();
-    expect(find.text('SEN, 16 NOV'), findsOneWidget);
-    expect(find.text('SEL, 17 NOV'), findsOneWidget);
+    expect(find.text('Senin, 16 Nov'), findsOneWidget);
+    expect(find.text('Selasa, 17 Nov'), findsOneWidget);
     expect(find.byKey(const ValueKey('agenda-past-clock-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('agenda-past-clock-3')), findsOneWidget);
     expect(

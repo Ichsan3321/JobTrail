@@ -68,7 +68,8 @@ class AppShell extends StatelessWidget {
                         savedApplicationId: navigation.savedBoardApplicationId,
                       ),
                     ),
-                    LegacyContentWidth(
+                    TickerMode(
+                      enabled: tab == AppTab.schedule,
                       child: ScheduleScreen(
                         store: store,
                         navigation: navigation,
@@ -81,7 +82,10 @@ class AppShell extends StatelessWidget {
                             navigation.selectedTab == AppTab.documents,
                       ),
                     ),
-                    LegacyContentWidth(child: StatisticsScreen(store: store)),
+                    TickerMode(
+                      enabled: tab == AppTab.statistics,
+                      child: StatisticsScreen(store: store),
+                    ),
                   ],
                 ),
               ),
@@ -90,7 +94,7 @@ class AppShell extends StatelessWidget {
         ),
         bottomNavigationBar: LegacyContentWidth(
           child: BottomNavbar(
-            showIndicator: tab == AppTab.home || tab == AppTab.board,
+            showIndicator: tab != AppTab.documents,
             selectedTab: tab,
             onSelected: navigation.showTab,
           ),

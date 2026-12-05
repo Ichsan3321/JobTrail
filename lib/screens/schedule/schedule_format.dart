@@ -114,9 +114,8 @@ abstract final class ScheduleFormat {
     ).toUtc();
   }
 
-  /// "SEN, 16 NOV"
-  static String groupHeader(DateTime date) =>
-      '${dayShort(date)}, ${date.day} ${_monthShort[date.month - 1].toUpperCase()}';
+  static String dayMonth(DateTime date) =>
+      '${date.day} ${_monthShort[date.month - 1]}';
 
   /// "Sen, 16 Nov"
   static String shortDayMonth(DateTime date) {
