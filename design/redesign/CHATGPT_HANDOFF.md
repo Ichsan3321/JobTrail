@@ -1,6 +1,14 @@
 # Paste into the coordinating ChatGPT Web conversation
 
-## Current checkpoint · Flutter Batch 02
+## Current checkpoint · Flutter Batch 03
+
+The validated implementation is `5d1c4e6539754e1097d9c12a5afe814b09af5217` on `redesign/flutter-v2` at `C:/JobTrail/.build/flutter-v2`. Starting HEAD was `8248d517`. Board, Application Detail and Add/Edit use the accepted application-management direction and the existing store and route contracts. Mobile tasks bottom-anchor against a full scrim. Desktop Board uses an in-place preview. Form recovery retains revision review, confirmed receipts, uncertain operations and safe exit. Shared shimmer follows actual first reads and cached content stays readable during refresh. [Batch 03 checkpoint and offline launch](FLUTTER_BATCH_03_CHECKPOINT.md)
+
+Analyzer clean, 572 default tests passing, and 104 targeted Schedule flag-on checks passing. Chromium evidence covers 320, 393, 768 and 1440 px. The exercised mobile workflow includes search and filters, confirmed Edit and status change, form validation and saved-record reveal. Native Android, assistive-technology playback and hosted writes remain open verification areas. [Comparison gallery](flutter-batch-03/evidence/figma-flutter-comparison.png) · [Evidence index](flutter-batch-03/evidence/README.md)
+
+Batch 04 can proceed with Schedule and Statistics. Keep the S03-to-S05 application scope, existing agenda feature flag and revision/receipt behavior, and released S07 metric definitions. Documents V2 retains its dedicated real PDF and private Storage acceptance criteria. [Figma-to-Flutter handoff](FIGMA_TO_FLUTTER_HANDOFF.md)
+
+## Historical checkpoint · Flutter Batch 02
 
 Batch 02 applies the accepted Figma presentation to the application’s Authentication, Account and Home screens on `redesign/flutter-v2` in `C:/JobTrail/.build/flutter-v2`. It begins at Batch 01 commit `9e0d9e0` and preserves the released provider, callback, store, account-generation and navigation contracts. [Batch 02 checkpoint](FLUTTER_BATCH_02_CHECKPOINT.md)
 
