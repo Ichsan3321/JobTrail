@@ -1,0 +1,108 @@
+{
+  "profiles": [
+    {
+      "name": "320",
+      "width": 320,
+      "height": 852,
+      "screenshots": [
+        "320-catalog.png",
+        "320-cv.png",
+        "320-portfolio.png"
+      ],
+      "checkpoints": [
+        "catalog",
+        "cv",
+        "portfolio",
+        "next-page-zoom-fit"
+      ]
+    },
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-catalog.png",
+        "393-cv.png",
+        "393-portfolio.png",
+        "393-portfolio-page-2.png",
+        "393-zoomed.png",
+        "393-preflight.png",
+        "393-replacement-failed.png",
+        "393-replacement-committed.png",
+        "393-replacement-catalog.png",
+        "393-corrupt.png",
+        "393-invalid-selection.png",
+        "393-second-account.png",
+        "393-legacy.png"
+      ],
+      "checkpoints": [
+        "catalog",
+        "cv",
+        "portfolio",
+        "portfolio-page-2",
+        "zoomed",
+        "next-page-zoom-fit",
+        "preflight",
+        "replacement-failed",
+        "replacement-committed",
+        "replacement-catalog",
+        "corrupt",
+        "invalid-selection",
+        "second-account",
+        "legacy"
+      ]
+    },
+    {
+      "name": "768",
+      "width": 768,
+      "height": 900,
+      "screenshots": [
+        "768-catalog.png",
+        "768-cv.png",
+        "768-portfolio.png"
+      ],
+      "checkpoints": [
+        "catalog",
+        "cv",
+        "portfolio",
+        "next-page-zoom-fit"
+      ]
+    },
+    {
+      "name": "1440",
+      "width": 1440,
+      "height": 900,
+      "screenshots": [
+        "1440-catalog.png",
+        "1440-cv.png",
+        "1440-portfolio.png",
+        "1440-portfolio-page-2.png"
+      ],
+      "checkpoints": [
+        "catalog",
+        "cv",
+        "portfolio",
+        "portfolio-page-2",
+        "next-page-zoom-fit"
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.108",
+  "downloads": [
+    {
+      "name": "cv-nara.pdf",
+      "size": 1523,
+      "sha256": "5dc99f48822e119fdc5bdf1789edfd804dd9c66981b42104e54bb70f9dbcc383"
+    },
+    {
+      "name": "portofolio-riset.pdf",
+      "size": 2290,
+      "sha256": "91f438ead8e5aacfcede4e0723f8fc32d8304255f78939024f9858facd8e0c51"
+    }
+  ],
+  "pickerAndLifecycleSource": "1c5bec77f046f9b98d85a7cedc57aa70c206854b",
+  "responsiveCaptureBuild": "Responsive Chromium layout captures predate the final late-feedback guard and single-file picker. Those changes did not affect the captured layout states. The lifecycle was replayed with the final picker."
+}

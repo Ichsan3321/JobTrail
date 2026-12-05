@@ -1,6 +1,14 @@
 # Paste into the coordinating ChatGPT Web conversation
 
-## Current checkpoint · Flutter Batch 04
+## Current checkpoint · Flutter Batch 05
+
+Documents V2 runs in the isolated offline application demo on `redesign/flutter-v2` from `c15bf0a` at candidate `1c5bec77f046f9b98d85a7cedc57aa70c206854b`. The installed-SDK-compatible PDFium renderer and platform picker use real PDF bytes. The same Documents widget supports catalog thumbnails, a full-screen mobile reader, desktop split view, local preflight, guarded save/replacement, and original-byte download. The app switches on the repository's file capability. The existing v1.2.0 production path uses metadata. [Batch 05 checkpoint and launch](FLUTTER_BATCH_05_CHECKPOINT.md) · [Figma and Chromium gallery](flutter-batch-05/evidence/README.md)
+
+The default suite reached 579 passing tests and the six-file Schedule flag-on suite reached 160. The initial Windows Flutter test invocation needed MSVC for the PDFium hook, so non-rendering tests used an isolated package-config workaround; Chromium exercised the actual bundled WASM renderer. Both downloaded files passed byte-for-byte comparison. Chromium sign-out and second-account isolation passed. Android API 37 x86_64 exercised the native picker, local preflight, both page sizes, committed reopen, successful replacement, and a byte-identical portfolio export. See the checkpoint for the local NDK override and remaining verification gaps.
+
+The next gate is authorized private Storage sandbox work. Reuse the viewer and file-generation boundary, preserving committed-pointer integrity, account isolation, revision and receipt recovery, linked-delete guards, and the legacy missing-file path. [Storage sandbox requirements](DOCUMENT_STORAGE_TECHNICAL_PLAN.md)
+
+## Historical checkpoint · Flutter Batch 04
 
 Batch 04 is validated at `220af5008b120beaa0aa0146e0a9dd92a688649f` on `redesign/flutter-v2` in `C:/JobTrail/.build/flutter-v2`, from starting HEAD `2bd2b23`. Schedule uses the accepted Sunday-start WIB calendar, scoped tickets and shared task overlays while retaining the released agenda feature gate, eligibility, revision, receipt and recovery behavior. Statistics uses the accepted indigo activity panel, proportional distribution and released period, history, goal and streak calculations. Both reuse the shared initial-loading skeleton and keep valid cached data readable through refresh. [Batch 04 checkpoint and launch](FLUTTER_BATCH_04_CHECKPOINT.md)
 
