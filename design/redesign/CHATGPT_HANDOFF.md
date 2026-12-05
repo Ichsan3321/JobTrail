@@ -1,6 +1,16 @@
 # Paste into the coordinating ChatGPT Web conversation
 
-## Current checkpoint · Flutter Batch 01
+## Current checkpoint · Flutter Batch 02
+
+Batch 02 applies the accepted Figma presentation to the application’s Authentication, Account and Home screens on `redesign/flutter-v2` in `C:/JobTrail/.build/flutter-v2`. It begins at Batch 01 commit `9e0d9e0` and preserves the released provider, callback, store, account-generation and navigation contracts. [Batch 02 checkpoint](FLUTTER_BATCH_02_CHECKPOINT.md)
+
+Splash follows actual session resolution. The Login and Registration layouts reuse the Auth form and its validation. The recovery states retain the live expiry, resend, pending and acknowledgement paths. The desktop appointment preview is labeled as fictional. Home reads the signed-in snapshot, with no-snapshot shimmer, separate initial failure and valid cached content during refresh. The Account, Notification, Weekly Goal and sign-out surfaces use shared overlay geometry and contextual return. [Figma and browser comparison](flutter-batch-02/evidence/figma-flutter-comparison.png) · [Visual evidence index](flutter-batch-02/evidence/README.md)
+
+The validated implementation is `a367da8791a9adc3aefc1a511d3432846fb58a25`. The final analyzer found no issues, all 569 default tests passed, and 104 targeted Schedule and shared-navigation checks passed with the existing feature flag enabled. Chromium evidence covers all four requested widths. Android, screen-reader and live-provider checks remain open. The standalone Flutter build and localhost launch commands are in the checkpoint.
+
+Batch 03 is Board, Application Detail, and Add/Edit. Keep revision bounds, result receipts, protected draft flows, stale-write reconciliation, ID-driven detail and saved-record reveal semantics. Apply the existing UI foundations at their own screen entry points. Documents V2 remains a later explicitly authorized track with actual local PDF bytes, private rendering and storage, guarded replacement, and byte-identical downloads. [Release versus PDF target](FIGMA_TO_FLUTTER_HANDOFF.md)
+
+## Historical checkpoint · Flutter Batch 01
 
 The owner accepted the final visual direction and authorized local Flutter work. The candidate branch is `redesign/flutter-v2` in `C:/JobTrail/.build/flutter-v2`. The fetched `origin/develop` commit `ee56357` and release tag `v1.2.0` at `d55b3e6` share Git tree `e469219`. Earlier design iterations, existing worktrees and generated-plugin changes were preserved. [Batch checkpoint](FLUTTER_BATCH_01_CHECKPOINT.md)
 
