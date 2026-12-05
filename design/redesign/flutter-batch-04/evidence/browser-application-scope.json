@@ -1,0 +1,21 @@
+{
+  "profiles": [
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-scoped-schedule.png",
+        "393-agenda-created.png"
+      ],
+      "checkpoints": [
+        "scoped-schedule",
+        "agenda-created"
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.108"
+}

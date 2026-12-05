@@ -1,0 +1,84 @@
+{
+  "profiles": [
+    {
+      "name": "320",
+      "width": 320,
+      "height": 852,
+      "screenshots": [
+        "320-schedule.png",
+        "320-statistics.png"
+      ],
+      "checkpoints": [
+        "schedule",
+        "statistics"
+      ]
+    },
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-schedule.png",
+        "393-edit-agenda.png",
+        "393-add-agenda.png",
+        "393-agenda-validation.png",
+        "393-agenda-date.png",
+        "393-agenda-time.png",
+        "393-delete-agenda.png",
+        "393-statistics.png",
+        "393-statistics-expanded.png",
+        "393-statistics-period.png",
+        "393-statistics-achievements.png",
+        "393-batch03-retained-draft.png"
+      ],
+      "checkpoints": [
+        "schedule",
+        "edit-agenda",
+        "add-agenda",
+        "agenda-validation",
+        "agenda-date",
+        "agenda-time",
+        "delete-agenda",
+        "statistics",
+        "statistics-expanded",
+        "statistics-period",
+        "statistics-achievements",
+        "batch03-retained-draft"
+      ]
+    },
+    {
+      "name": "768",
+      "width": 768,
+      "height": 900,
+      "screenshots": [
+        "768-schedule.png",
+        "768-statistics.png"
+      ],
+      "checkpoints": [
+        "schedule",
+        "statistics"
+      ]
+    },
+    {
+      "name": "1440",
+      "width": 1440,
+      "height": 900,
+      "screenshots": [
+        "1440-schedule.png",
+        "1440-statistics.png",
+        "1440-statistics-expanded.png",
+        "1440-statistics-period.png"
+      ],
+      "checkpoints": [
+        "schedule",
+        "statistics",
+        "statistics-expanded",
+        "statistics-period"
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.108"
+}

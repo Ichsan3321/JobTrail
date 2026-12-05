@@ -1,6 +1,14 @@
 # Paste into the coordinating ChatGPT Web conversation
 
-## Current checkpoint · Flutter Batch 03
+## Current checkpoint · Flutter Batch 04
+
+Batch 04 is validated at `220af5008b120beaa0aa0146e0a9dd92a688649f` on `redesign/flutter-v2` in `C:/JobTrail/.build/flutter-v2`, from starting HEAD `2bd2b23`. Schedule uses the accepted Sunday-start WIB calendar, scoped tickets and shared task overlays while retaining the released agenda feature gate, eligibility, revision, receipt and recovery behavior. Statistics uses the accepted indigo activity panel, proportional distribution and released period, history, goal and streak calculations. Both reuse the shared initial-loading skeleton and keep valid cached data readable through refresh. [Batch 04 checkpoint and launch](FLUTTER_BATCH_04_CHECKPOINT.md)
+
+Analyzer clean, 575 default tests passing, and 160 Schedule flag-on tests passing across the six named files in the checkpoint. Chromium checked 320, 393, 768 and 1440 px and exercised scoped Schedule, offline Add/Edit/Delete, date/time selection, Statistics filtering and expansion, and Batch 03's guarded-discard backdrop. Android, assistive technology and hosted writes remain separate verification items. [Comparison gallery](flutter-batch-04/evidence/figma-flutter-comparison.png) · [Evidence index](flutter-batch-04/evidence/README.md)
+
+Batch 05 can start with real PDF fixtures offline. Validate local file selection and pre-upload preview, committed binary rendering, multipage behavior, zoom, and thumbnails. Preserve byte-identical download, guarded replacement, legacy metadata compatibility, linked-document protection, cache invalidation and account isolation. Private Storage requires its separately authorized sandbox. [Documents V2 development contract](DOCUMENT_FILE_MANAGEMENT_PRD.md)
+
+## Historical checkpoint · Flutter Batch 03
 
 The validated implementation is `5d1c4e6539754e1097d9c12a5afe814b09af5217` on `redesign/flutter-v2` at `C:/JobTrail/.build/flutter-v2`. Starting HEAD was `8248d517`. Board, Application Detail and Add/Edit use the accepted application-management direction and the existing store and route contracts. Mobile tasks bottom-anchor against a full scrim. Desktop Board uses an in-place preview. Form recovery retains revision review, confirmed receipts, uncertain operations and safe exit. Shared shimmer follows actual first reads and cached content stays readable during refresh. [Batch 03 checkpoint and offline launch](FLUTTER_BATCH_03_CHECKPOINT.md)
 
