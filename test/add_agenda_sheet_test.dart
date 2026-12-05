@@ -415,10 +415,7 @@ void main() {
     final store = await _open(tester);
     await tester.tap(_key('nav-home'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('18/11/2026 10:00 WIB · Kantor Nusa', skipOffstage: false),
-      findsNothing,
-    );
+    expect(find.text('Rab, 18 Nov'), findsNothing);
     await tester.tap(_key('nav-schedule'));
     await tester.pumpAndSettle();
 
@@ -430,11 +427,10 @@ void main() {
 
     await tester.tap(_key('nav-home'));
     await tester.pumpAndSettle();
-    // Home renders the store's company + WIB time + location for the agenda.
-    expect(
-      find.text('18/11/2026 10:00 WIB · Kantor Nusa', skipOffstage: false),
-      findsOneWidget,
-    );
+    // The ticket renders the WIB date, time and place in separate fields.
+    expect(find.text('Rab, 18 Nov'), findsOneWidget);
+    expect(find.text('10:00 WIB'), findsOneWidget);
+    expect(find.text('Kantor Nusa'), findsOneWidget);
     expect(store.applicationById(saved.applicationId)!.company, 'Nusa Digital');
     expect(find.text('Nusa Digital', skipOffstage: false), findsWidgets);
   });

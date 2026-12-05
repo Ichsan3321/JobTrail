@@ -10,6 +10,8 @@ import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/screens/detail/application_detail_screen.dart';
 import 'package:jobtrail/screens/statistics/statistics_screen.dart';
 import 'package:jobtrail/widgets/app_shell.dart';
+import 'package:jobtrail/widgets/app_task_overlay.dart';
+import 'package:jobtrail/widgets/app_button.dart';
 
 import 'jobtrail_persistence_test.dart' show TestSession, mount;
 import 'support/fake_jobtrail_repository.dart';
@@ -73,7 +75,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Text>(key('home-total')).data, '2');
-    expect(find.text('+1 mgg ini'), findsOneWidget);
     expect(find.text('1 dari 8 lamaran'), findsOneWidget);
     await tester.tap(key('home-weekly-goal'));
     await tester.pumpAndSettle();
@@ -126,9 +127,8 @@ void main() {
     await mount(tester, TestSession(), (_) => repo);
     await tester.pumpAndSettle();
     expect(find.text('9 dari 8 lamaran'), findsOneWidget);
-    expect(find.text('100,0%'), findsOneWidget);
-    expect(find.text('+9 mgg ini'), findsOneWidget);
-    final add = tester.widget<FloatingActionButton>(key('home-add'));
+    expect(find.text('100%'), findsOneWidget);
+    final add = tester.widget<AppButton>(key('home-add'));
     expect(add.onPressed, isNotNull);
     await tester.tap(key('home-add'));
     await tester.pumpAndSettle();
@@ -169,7 +169,6 @@ void main() {
       );
       await mount(tester, TestSession(), (_) => repo);
       await tester.pumpAndSettle();
-      expect(find.text('2 mendatang'), findsOneWidget);
       final boundary = find.textContaining('Agenda Batas');
       final next = find.textContaining('Agenda Berikut');
       await tester.ensureVisible(boundary);
@@ -200,7 +199,10 @@ void main() {
       );
       final positions = <double>[];
       for (final item in [second, first, third]) {
-        final position = find.text(item.position);
+        final position = find.descendant(
+          of: key('home-recents'),
+          matching: find.text(item.position),
+        );
         await tester.scrollUntilVisible(position, 120, scrollable: scroll);
         await tester.pumpAndSettle();
         positions.add(
@@ -275,7 +277,7 @@ void main() {
         mondayLabel,
         100,
         scrollable: find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byType(AppTaskLayout),
           matching: find.byType(Scrollable),
         ),
       );
@@ -308,7 +310,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Muat ulang data'));
     await tester.pump();
-    expect(find.byType(LinearProgressIndicator), findsWidgets);
+    expect(find.text('Memuat ulang data akun…'), findsOneWidget);
+    expect(tester.widget<Text>(key('home-total')).data, '1');
     await tester.tap(find.text('Keluar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

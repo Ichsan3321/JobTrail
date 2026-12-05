@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/jobtrail_store.dart';
 import '../../screens/application_form/application_form_screen.dart';
 import '../../screens/detail/application_detail_screen.dart';
+import '../theme/app_layout.dart';
 
 enum AppTab { home, board, schedule, documents, statistics }
 
@@ -44,10 +45,12 @@ class AppNavigation extends ChangeNotifier {
         name: '/application/detail',
         arguments: applicationId,
       ),
-      builder: (_) => ApplicationDetailScreen(
-        store: store,
-        navigation: this,
-        applicationId: applicationId,
+      builder: (_) => LegacyContentWidth(
+        child: ApplicationDetailScreen(
+          store: store,
+          navigation: this,
+          applicationId: applicationId,
+        ),
       ),
     );
     _detailRoutes.removeWhere(
@@ -80,7 +83,9 @@ class AppNavigation extends ChangeNotifier {
     final savedId = await navigator.push<String>(
       MaterialPageRoute(
         settings: const RouteSettings(name: '/application/add'),
-        builder: (_) => ApplicationFormScreen(store: store, navigation: this),
+        builder: (_) => LegacyContentWidth(
+          child: ApplicationFormScreen(store: store, navigation: this),
+        ),
       ),
     );
     // Add starts from the shell. Its result may select Board only while the
@@ -121,10 +126,12 @@ class AppNavigation extends ChangeNotifier {
           name: '/application/edit',
           arguments: applicationId,
         ),
-        builder: (_) => ApplicationFormScreen(
-          store: store,
-          navigation: this,
-          applicationId: applicationId,
+        builder: (_) => LegacyContentWidth(
+          child: ApplicationFormScreen(
+            store: store,
+            navigation: this,
+            applicationId: applicationId,
+          ),
         ),
       ),
     );
@@ -187,18 +194,20 @@ class AppNavigation extends ChangeNotifier {
           });
           return const SizedBox.shrink();
         }
-        return ApplicationFormScreen(
-          store: store,
-          navigation: this,
-          applicationId: applicationId,
-          ownsNavigation: ownsForm,
-          onConnectedSaved: (id) {
-            if (!ownsForm() || !route.isCurrent) {
-              throw StateError('Formulir tidak lagi memiliki navigasi ini.');
-            }
-            confirmedId = id;
-            finishForm(id);
-          },
+        return LegacyContentWidth(
+          child: ApplicationFormScreen(
+            store: store,
+            navigation: this,
+            applicationId: applicationId,
+            ownsNavigation: ownsForm,
+            onConnectedSaved: (id) {
+              if (!ownsForm() || !route.isCurrent) {
+                throw StateError('Formulir tidak lagi memiliki navigasi ini.');
+              }
+              confirmedId = id;
+              finishForm(id);
+            },
+          ),
         );
       },
     );

@@ -12,7 +12,7 @@ class BottomNavbar extends StatelessWidget {
     this.showIndicator = false,
   });
   final AppTab selectedTab;
-  final ValueChanged<AppTab> onSelected;
+  final ValueChanged<AppTab>? onSelected;
   final bool showIndicator;
   static const _labels = ['Beranda', 'Board', 'Jadwal', 'Dokumen', 'Statistik'];
   static const _icons = [
@@ -42,7 +42,7 @@ class BottomNavbar extends StatelessWidget {
                 button: true,
                 child: InkWell(
                   key: ValueKey('nav-${tab.name}'),
-                  onTap: () => onSelected(tab),
+                  onTap: onSelected == null ? null : () => onSelected!(tab),
                   focusColor: AppColors.primaryDark.withValues(alpha: .18),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(

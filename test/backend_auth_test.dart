@@ -127,7 +127,9 @@ Future<void> _mount(
 }
 
 Future<void> _tap(WidgetTester tester, String label) async {
-  final target = find.text(label);
+  final target = label == 'Masuk ke JobTrail'
+      ? find.widgetWithText(FilledButton, label)
+      : find.text(label);
   await tester.ensureVisible(target);
   await tester.tap(target);
   await tester.pumpAndSettle();
@@ -341,7 +343,10 @@ void main() {
         );
         await _mount(tester, fake);
         expect(find.text(issue.message), findsOneWidget);
-        expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+        expect(
+          find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+          findsOneWidget,
+        );
         await _tap(tester, googleLabel);
         expect(fake.launches, 1);
         expect(find.text(issue.message), findsNothing);
@@ -411,7 +416,10 @@ void main() {
       expect(find.text('Akun terhubung'), findsOneWidget);
       expect(find.byKey(const ValueKey('S01')), findsNothing);
       await _tap(tester, 'Keluar');
-      expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -458,7 +466,10 @@ void main() {
       await _type(tester, 'confirm', 'new-valid-pass123');
       await _tap(tester, 'Simpan Password Baru');
       expect(fake.passwordChanges, 1);
-      expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -568,7 +579,10 @@ void main() {
       expect(find.text('Scope logout'), findsNothing);
       fake.leaving!.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+        findsOneWidget,
+      );
     },
   );
 

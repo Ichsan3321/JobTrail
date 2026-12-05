@@ -2,9 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
-import 'auth_brand.dart';
+import '../../core/theme/app_motion.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_feedback.dart';
+import 'auth_journey.dart';
 import 'auth_provider.dart';
-import 'cinematic_splash.dart';
+import 'session_splash.dart';
 
 enum AuthPage { login, register, forgot, verify, sent, reset }
 
@@ -17,7 +20,7 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
-  bool _splash = true, _checking = true, _entered = false;
+  bool _checking = true, _entered = false;
   int _checkId = 0;
   String? _failure;
   @override
@@ -62,29 +65,25 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final Widget content;
-    if (_splash) {
-      content = CinematicSplash(
-        key: const ValueKey('auth-startup-splash'),
-        onComplete: () {
-          if (mounted) setState(() => _splash = false);
-        },
-      );
-    } else if (_checking || _failure != null) {
+    if (_checking) {
+      content = const SessionSplash(key: ValueKey('auth-startup-splash'));
+    } else if (_failure != null) {
       content = Scaffold(
         key: const ValueKey('auth-session-check'),
-        body: Center(
-          child: _failure == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Pemeriksaan sesi gagal.'),
-                    TextButton(
-                      onPressed: _check,
-                      child: const Text('Coba lagi'),
-                    ),
-                  ],
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AppFeedback(
+                kind: AppFeedbackKind.error,
+                title: _failure!,
+                action: TextButton(
+                  onPressed: _check,
+                  child: const Text('Coba lagi'),
                 ),
+              ),
+            ),
+          ),
         ),
       );
     } else {
@@ -99,13 +98,11 @@ class _AuthGateState extends State<AuthGate> {
     return AnimatedSwitcher(
       // Replace the switcher itself when gating an invalidated session: an old
       // entry otherwise retains its original reverse duration and stays visible.
-      key: ValueKey(_splash || (!_checking && _failure == null)),
+      key: ValueKey(!_checking && _failure == null),
       // Session invalidation must remove protected content immediately.
-      duration:
-          (!_splash && (_checking || _failure != null)) ||
-              MediaQuery.disableAnimationsOf(context)
+      duration: _checking || _failure != null
           ? Duration.zero
-          : const Duration(milliseconds: 220),
+          : AppMotion.duration(context, AppMotion.page),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (child, animation) => AnimatedBuilder(
@@ -139,11 +136,13 @@ class AuthScreen extends StatefulWidget {
     required this.onEnter,
     this.cancelRecovery,
     this.initialIssue,
+    this.onResetComplete,
   });
   final AuthProvider provider;
   final VoidCallback onEnter;
   final VoidCallback? cancelRecovery;
   final AuthIssue? initialIssue;
+  final VoidCallback? onResetComplete;
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
@@ -161,6 +160,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _launchingGoogle = false;
   bool get _busy => _submitting || _launchingGoogle;
   String? _error;
+  String? _requestFeedback;
   late AuthIssue? _googleIssue = widget.initialIssue;
   bool _preview = false;
   bool get _live => widget.provider is SessionAuthProvider;
@@ -197,6 +197,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _form = GlobalKey<FormState>();
       _page = page;
       _error = null;
+      _requestFeedback = null;
       _googleIssue = null;
       _preview = preview;
       _password.clear();
@@ -212,6 +213,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() {
       _launchingGoogle = true;
       _error = null;
+      _requestFeedback = null;
       _googleIssue = null;
     });
     FocusScope.of(context).unfocus();
@@ -235,6 +237,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() {
       _submitting = true;
       _error = null;
+      _requestFeedback = null;
       _googleIssue = null;
     });
     FocusScope.of(context).unfocus();
@@ -269,11 +272,22 @@ class _AuthScreenState extends State<AuthScreen> {
           await _request(
             widget.provider.resendVerification(_email.text.trim()),
           );
+          if (mounted) {
+            setState(
+              () => _requestFeedback = 'Permintaan kirim ulang diterima.',
+            );
+          }
         case AuthPage.sent:
           if (_preview) throw const AuthUnavailable();
           await _request(widget.provider.sendReset(_email.text.trim()));
+          if (mounted) {
+            setState(
+              () => _requestFeedback = 'Permintaan kirim ulang diterima.',
+            );
+          }
         case AuthPage.reset:
           await _request(widget.provider.setPassword(_password.text));
+          widget.onResetComplete?.call();
           if (mounted && !_live) _go(AuthPage.login);
       }
     } catch (error) {
@@ -303,7 +317,7 @@ class _AuthScreenState extends State<AuthScreen> {
     bool confirmation = false,
     bool email = false,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -313,7 +327,7 @@ class _AuthScreenState extends State<AuthScreen> {
             style: AppTypography.body.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Semantics(
           label: '$label, wajib diisi',
           child: TextFormField(
@@ -378,7 +392,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   ? (confirmation ? 'Ulangi password' : 'Minimal 8 karakter')
                   : 'Nama lengkap kamu',
               hintStyle: AppTypography.body.copyWith(color: AppColors.gray),
-              contentPadding: const EdgeInsets.all(16),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 14,
+              ),
+              errorMaxLines: 3,
               suffixIcon: password
                   ? IconButton(
                       tooltip: (confirmation ? _confirmVisible : _visible)
@@ -411,37 +429,23 @@ class _AuthScreenState extends State<AuthScreen> {
     final googleAvailable = _googleProvider != null;
     final feedback = _error ?? _googleIssue?.message;
     final register = _page == AuthPage.register;
-    final recovery =
-        _page == AuthPage.forgot ||
-        _page == AuthPage.verify ||
-        _page == AuthPage.sent;
+    final login = _page == AuthPage.login;
     final title = switch (_page) {
-      AuthPage.login => 'Lanjutkan perjalananmu',
-      AuthPage.register => 'Mulai langkah barumu',
+      AuthPage.login => 'Masuk ke JobTrail',
+      AuthPage.register => 'Buat akun',
       AuthPage.forgot => 'Lupa password?',
       AuthPage.verify => 'Cek email kamu',
       AuthPage.sent =>
         _preview ? 'Pratinjau email reset' : 'Permintaan reset diterima',
       AuthPage.reset => 'Buat password baru',
     };
-    final tag = switch (_page) {
-      AuthPage.login => 'WELCOME BACK',
-      AuthPage.register => 'CREATE ACCOUNT',
-      AuthPage.forgot => 'ACCOUNT RECOVERY',
-      AuthPage.verify => 'ALMOST THERE',
-      AuthPage.sent => 'EMAIL SENT',
-      AuthPage.reset => 'SECURE YOUR ACCOUNT',
-    };
     final description = switch (_page) {
-      AuthPage.login =>
-        'Masuk untuk mengelola setiap kesempatan karier di satu tempat.',
-      AuthPage.register =>
-        'Buat akun dan atur proses pencarian kerja serta magang dengan rapi.',
+      AuthPage.login => 'Lanjutkan perjalanan lamaranmu.',
+      AuthPage.register => 'Mulai mencatat lamaran kerja dan magangmu.',
       AuthPage.forgot => 'Masukkan email terdaftar untuk memulihkan akun.',
-      AuthPage.verify => 'Periksa email tujuan untuk verifikasi akun.',
+      AuthPage.verify => 'Buka tautan konfirmasi untuk mengaktifkan akun.',
       AuthPage.sent => 'Jika email terdaftar, tautan untuk mengatur ulang password akan dikirimkan.',
-      AuthPage.reset =>
-        'Gunakan password kuat yang belum pernah kamu gunakan untuk JobTrail.',
+      AuthPage.reset => 'Gunakan minimal 8 karakter.',
     };
     final button = switch (_page) {
       AuthPage.login => 'Masuk ke JobTrail',
@@ -457,215 +461,187 @@ class _AuthScreenState extends State<AuthScreen> {
         if (!didPop && !_busy) _returnToLogin();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: SingleChildScrollView(
-            key: ValueKey(_page),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
-            child: AutofillGroup(
-              onDisposeAction: AutofillContextAction.cancel,
-              child: Form(
-                key: _form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_preview)
-                      _notice(
-                        'Pratinjau UI pengembangan. Tidak ada email terkirim atau perubahan akun.',
-                      ),
-                    const AuthBrand(),
-                    SizedBox(
-                      height: recovery
-                          ? 90
-                          : register
-                          ? 32
-                          : 46,
+        body: AuthJourney(
+          key: ValueKey(_page),
+          login: login,
+          editorial: login || register,
+          form: AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(title, style: AppTypography.heading),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: AppTypography.body.copyWith(color: AppColors.gray),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  if (_preview)
+                    _notice(
+                      'Pratinjau UI pengembangan. Tidak ada email terkirim atau perubahan akun.',
                     ),
-                    if (recovery) ...[
-                      Center(
-                        child: Image.asset(
-                          'assets/home/auth-envelope.png',
-                          width: 80,
-                          height: 80,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
-                      const SizedBox(height: 36),
-                    ],
+                  if (register) _field('Nama lengkap', _name),
+                  if (_page == AuthPage.login ||
+                      register ||
+                      _page == AuthPage.forgot)
+                    _field('Email', _email, email: true),
+                  if (_page == AuthPage.login ||
+                      register ||
+                      _page == AuthPage.reset)
+                    _field(
+                      _page == AuthPage.reset ? 'Password baru' : 'Password',
+                      _password,
+                      password: true,
+                    ),
+                  if (register || _page == AuthPage.reset)
+                    _field(
+                      'Konfirmasi password',
+                      _confirm,
+                      password: true,
+                      confirmation: true,
+                    ),
+                  if (_page == AuthPage.verify)
+                    _notice(
+                      _email.text.isEmpty ? 'nama@email.com' : _email.text,
+                    ),
+                  if (_page == AuthPage.login)
                     Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          border: Border.all(color: AppColors.border),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          _preview ? 'PRATINJAU PENGEMBANGAN' : tag,
-                          style: AppTypography.label.copyWith(
-                            fontSize: 10,
-                            color: AppColors.primaryDark,
+                      alignment: Alignment.center,
+                      child: TextButton(
+                        onPressed: _busy ? null : () => _go(AuthPage.forgot),
+                        child: const Text('Lupa password?'),
+                      ),
+                    ),
+                  if (feedback != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: _notice(
+                        feedback,
+                        error: _googleIssue != AuthIssue.googleCancelled,
+                      ),
+                    ),
+                  if (_requestFeedback case final message?) _notice(message),
+                  AppButton(
+                    label: button,
+                    onPressed: _busy ? null : _submit,
+                    loadingLabel: _submitting ? 'Memproses permintaan' : null,
+                  ),
+                  if (login || register) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          Expanded(child: Divider(color: AppColors.border)),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                            ),
+                            child: Text('atau', style: AppTypography.caption),
                           ),
-                        ),
+                          Expanded(child: Divider(color: AppColors.border)),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 22),
-                    Text(
-                      title,
-                      style: AppTypography.heading.copyWith(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      description,
-                      style: AppTypography.body.copyWith(
-                        color: AppColors.gray,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-                    if (register) _field('Nama lengkap', _name),
-                    if (_page == AuthPage.login ||
-                        register ||
-                        _page == AuthPage.forgot)
-                      _field('Email', _email, email: true),
-                    if (_page == AuthPage.login ||
-                        register ||
-                        _page == AuthPage.reset)
-                      _field(
-                        _page == AuthPage.reset ? 'Password baru' : 'Password',
-                        _password,
-                        password: true,
-                      ),
-                    if (register || _page == AuthPage.reset)
-                      _field(
-                        'Konfirmasi password',
-                        _confirm,
-                        password: true,
-                        confirmation: true,
-                      ),
-                    if (_page == AuthPage.verify)
-                      _notice(
-                        _email.text.isEmpty ? 'nama@email.com' : _email.text,
-                      ),
-                    if (_page == AuthPage.login)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _busy ? null : () => _go(AuthPage.forgot),
-                          child: const Text('Lupa password?'),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: AppControl.target,
+                        backgroundColor: AppColors.white,
+                        foregroundColor: AppColors.navy,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.button),
                         ),
                       ),
-                    if (feedback != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: _notice(
-                          feedback,
-                          error: _googleIssue != AuthIssue.googleCancelled,
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 50),
-                      ),
-                      child: _submitting
+                      onPressed: googleAvailable && !_busy
+                          ? _signInWithGoogle
+                          : null,
+                      child: _launchingGoogle
                           ? Semantics(
-                              label: 'Memproses permintaan',
                               liveRegion: true,
-                              child: const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              ),
+                              child: const Text('Membuka Google…'),
                             )
-                          : Text(button),
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (googleAvailable) ...[
+                                  Image.asset(
+                                    'assets/home/google-sign-in.png',
+                                    width: 18,
+                                    height: 18,
+                                    excludeFromSemantics: true,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    googleAvailable
+                                        ? 'Lanjutkan dengan Google'
+                                        : 'Google Sign-In belum tersedia',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
-                    if (_page == AuthPage.login || register) ...[
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 18),
-                        child: Center(
-                          child: Text('atau', style: AppTypography.label),
-                        ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _go(
+                              register ? AuthPage.login : AuthPage.register,
+                            ),
+                      child: Text(
+                        register
+                            ? 'Sudah punya akun? Masuk'
+                            : 'Belum punya akun? Daftar sekarang',
                       ),
-                      OutlinedButton(
-                        onPressed: googleAvailable && !_busy
-                            ? _signInWithGoogle
-                            : null,
-                        child: _launchingGoogle
-                            ? Semantics(
-                                liveRegion: true,
-                                child: const Text('Membuka Google…'),
-                              )
-                            : Text(
-                                googleAvailable
-                                    ? 'Lanjutkan dengan Google'
-                                    : 'Google Sign-In belum tersedia',
-                              ),
-                      ),
+                    ),
+                  ] else
+                    TextButton(
+                      onPressed: _busy ? null : _returnToLogin,
+                      child: const Text('Kembali ke Login'),
+                    ),
+                  if (!_live)
+                    _notice(
+                      'UI autentikasi belum terhubung ke penyedia akun. Tidak ada login, pendaftaran, atau email nyata.',
+                    ),
+                  if (kDebugMode && !_busy && !_live) ...[
+                    if (_page == AuthPage.login)
                       TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _go(
-                                register ? AuthPage.login : AuthPage.register,
-                              ),
-                        child: Text(
-                          register
-                              ? 'Sudah punya akun? Masuk'
-                              : 'Belum punya akun? Daftar sekarang',
+                        key: const ValueKey('auth-demo-entry'),
+                        onPressed: widget.onEnter,
+                        child: const Text(
+                          'Demo pengembangan: buka Home tanpa login',
                         ),
                       ),
-                    ] else
+                    if (register)
                       TextButton(
-                        onPressed: _busy ? null : _returnToLogin,
-                        child: const Text('Kembali ke Login'),
+                        onPressed: () => _go(AuthPage.verify, preview: true),
+                        child: const Text(
+                          'Pratinjau pengembangan: verifikasi email',
+                        ),
                       ),
-                    if (!_live)
-                      _notice(
-                        'UI autentikasi belum terhubung ke penyedia akun. Tidak ada login, pendaftaran, atau email nyata.',
+                    if (_page == AuthPage.forgot)
+                      TextButton(
+                        onPressed: () => _go(AuthPage.sent, preview: true),
+                        child: const Text(
+                          'Pratinjau pengembangan: email reset terkirim',
+                        ),
                       ),
-                    if (kDebugMode && !_busy && !_live) ...[
-                      if (_page == AuthPage.login)
-                        TextButton(
-                          key: const ValueKey('auth-demo-entry'),
-                          onPressed: widget.onEnter,
-                          child: const Text(
-                            'Demo pengembangan: buka Home tanpa login',
-                          ),
+                    if (_page == AuthPage.sent)
+                      TextButton(
+                        onPressed: () => _go(AuthPage.reset, preview: true),
+                        child: const Text(
+                          'Simulasi buka link reset dari email',
                         ),
-                      if (register)
-                        TextButton(
-                          onPressed: () => _go(AuthPage.verify, preview: true),
-                          child: const Text(
-                            'Pratinjau pengembangan: verifikasi email',
-                          ),
-                        ),
-                      if (_page == AuthPage.forgot)
-                        TextButton(
-                          onPressed: () => _go(AuthPage.sent, preview: true),
-                          child: const Text(
-                            'Pratinjau pengembangan: email reset terkirim',
-                          ),
-                        ),
-                      if (_page == AuthPage.sent)
-                        TextButton(
-                          onPressed: () => _go(AuthPage.reset, preview: true),
-                          child: const Text(
-                            'Simulasi buka link reset dari email',
-                          ),
-                        ),
-                    ],
+                      ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -674,19 +650,11 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  Widget _notice(String text, {bool error = false}) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F2) : AppColors.primaryLight,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Text(
-      text,
-      style: AppTypography.body.copyWith(
-        fontSize: 13,
-        color: error ? const Color(0xFFB91C1C) : AppColors.primaryDark,
-      ),
+  Widget _notice(String text, {bool error = false}) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    child: AppFeedback(
+      title: text,
+      kind: error ? AppFeedbackKind.error : AppFeedbackKind.info,
     ),
   );
 }

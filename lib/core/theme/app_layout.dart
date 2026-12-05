@@ -44,3 +44,19 @@ class AppContentWidth extends StatelessWidget {
     ),
   );
 }
+
+/// Keeps destinations awaiting redesign at the released maximum width.
+class LegacyContentWidth extends StatelessWidget {
+  const LegacyContentWidth({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    widthFactor: 1,
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 600),
+      child: child,
+    ),
+  );
+}

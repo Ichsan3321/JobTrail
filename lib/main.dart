@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
+import 'core/theme/app_theme.dart';
+import 'screens/auth/session_splash.dart';
 import 'screens/auth/auth_configuration.dart';
 import 'screens/auth/supabase_auth_provider.dart';
 
@@ -29,6 +31,13 @@ Future<void> main() async {
     runApp(const JobTrailApp());
     return;
   }
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      home: const SessionSplash(),
+    ),
+  );
   try {
     final provider = await SupabaseAuthProvider.initialize(configuration);
     runApp(

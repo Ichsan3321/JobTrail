@@ -28,6 +28,7 @@ class AuthSessionController extends ChangeNotifier {
   bool _leaving = false;
 
   AuthSession get state => _state;
+  bool get isSigningOut => _leaving;
   AuthSession? get account => _account;
   int get accountGeneration => _accountGeneration;
 

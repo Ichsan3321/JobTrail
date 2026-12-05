@@ -314,7 +314,7 @@ void main() {
       final home = find.byKey(_homeAdd);
       await tester.ensureVisible(home);
       await tester.pump();
-      expect(tester.widget<FloatingActionButton>(home).onPressed, isNull);
+      expect(tester.widget<AppButton>(home).onPressed, isNull);
       expect(
         tester.getSemantics(home),
         isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
@@ -352,7 +352,7 @@ void main() {
       await nav.openEdit(_target);
       nav.showTab(AppTab.home);
       await tester.pumpAndSettle();
-      expect(tester.widget<FloatingActionButton>(home).onPressed, isNull);
+      expect(tester.widget<AppButton>(home).onPressed, isNull);
       await nav.openAdd();
 
       repo.read = repo.snapshot;
@@ -366,7 +366,7 @@ void main() {
         RecruitmentStatus.interview,
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<FloatingActionButton>(home).onPressed, isNull);
+      expect(tester.widget<AppButton>(home).onPressed, isNull);
       await nav.openAdd();
       await _openDetail(tester, nav);
       expect(tester.widget<IconButton>(_editButton).onPressed, isNull);

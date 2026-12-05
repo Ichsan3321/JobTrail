@@ -9,7 +9,7 @@ import '../core/theme/app_layout.dart';
 import '../core/theme/app_motion.dart';
 import 'app_button.dart';
 
-enum AppTaskPlacement { adaptive, confirmation, sidePanel }
+enum AppTaskPlacement { adaptive, confirmation, sidePanel, contextual }
 
 typedef AppTaskBuilder<T> = Widget Function(
   BuildContext context,
@@ -37,6 +37,7 @@ Future<T?> showAppTask<T>(
   FutureOr<bool> Function()? canDismiss,
   bool blurBackdrop = false,
   FocusNode? returnFocus,
+  BuildContext? anchor,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (_activeTask[navigator] != null) return null;
@@ -44,10 +45,15 @@ Future<T?> showAppTask<T>(
   final width = MediaQuery.sizeOf(navigator.context).width;
   final narrow = width < AppLayout.tablet;
   final sheet = placement != AppTaskPlacement.confirmation && narrow;
+  final render = anchor?.findRenderObject();
+  final anchorRect = render is RenderBox && render.hasSize
+      ? render.localToGlobal(Offset.zero) & render.size
+      : null;
   final route = _AppTaskRoute<T>(
     builder: builder,
     placement: placement,
     initialSheet: sheet,
+    anchor: anchorRect,
     canDismiss: canDismiss,
     reducedMotion: AppMotion.reduce(context),
     label: 'Tutup',
@@ -76,6 +82,7 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
     required this.builder,
     required this.placement,
     required this.initialSheet,
+    required this.anchor,
     required this.canDismiss,
     required this.reducedMotion,
     required this.label,
@@ -89,6 +96,7 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
   final AppTaskBuilder<T> builder;
   final AppTaskPlacement placement;
   final bool initialSheet;
+  final Rect? anchor;
   final FutureOr<bool> Function()? canDismiss;
   final bool reducedMotion;
   final String label;
@@ -103,14 +111,19 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
   String get barrierLabel => label;
 
   @override
-  Color get barrierColor =>
-      _critical ? AppOverlay.criticalScrim : AppOverlay.taskScrim;
+  Color? get barrierColor => _critical
+      ? AppOverlay.criticalScrim
+      : placement == AppTaskPlacement.contextual && !initialSheet
+      ? null
+      : AppOverlay.taskScrim;
 
   @override
   Duration get transitionDuration => reducedMotion
       ? Duration.zero
       : initialSheet
       ? AppMotion.sheetIn
+      : placement == AppTaskPlacement.contextual
+      ? AppMotion.popoverIn
       : AppMotion.dialogIn;
 
   @override
@@ -118,6 +131,8 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
       ? Duration.zero
       : initialSheet
       ? AppMotion.sheetOut
+      : placement == AppTaskPlacement.contextual
+      ? AppMotion.popoverOut
       : AppMotion.dialogOut;
 
   void _complete([T? result]) {
@@ -144,8 +159,43 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
     final sheet = !_critical && width < AppLayout.tablet;
     final panel = placement == AppTaskPlacement.sidePanel && !sheet;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final gutter = sheet ? 0.0 : AppLayout.gutter(width);
+    final contextual = placement == AppTaskPlacement.contextual && !sheet;
+    final gutter = sheet || contextual ? 0.0 : AppLayout.gutter(width);
     final radius = Radius.circular(AppRadius.card);
+    final surface = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: _critical
+            ? AppLayout.confirmationWidth
+            : panel
+            ? AppLayout.panelWidth
+            : contextual
+            ? 360
+            : AppLayout.modalWidth,
+      ),
+      child: _TaskTransition(
+        animation: animation,
+        sheet: sheet,
+        contextual: contextual,
+        reducedMotion: AppMotion.reduce(context),
+        child: Material(
+          color: AppColors.white,
+          elevation: sheet ? 0 : AppOverlay.elevation,
+          borderRadius: sheet
+              ? BorderRadius.vertical(top: radius)
+              : BorderRadius.all(radius),
+          clipBehavior: Clip.antiAlias,
+          child: MediaQuery.removeViewInsets(
+            context: context,
+            removeBottom: true,
+            child: SafeArea(
+              top: false,
+              bottom: sheet,
+              child: builder(context, AppTaskActions._(_dismiss, _complete)),
+            ),
+          ),
+        ),
+      ),
+    );
     return PopScope<T>(
       canPop: canDismiss == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -164,47 +214,22 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
               padding: sheet
                   ? const EdgeInsets.only(top: AppSpacing.xl)
                   : EdgeInsets.all(gutter),
-              child: Align(
-                alignment: sheet
-                    ? Alignment.bottomCenter
-                    : panel
-                    ? AlignmentDirectional.centerEnd
-                    : Alignment.center,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: _critical
-                        ? AppLayout.confirmationWidth
-                        : panel
-                        ? AppLayout.panelWidth
-                        : AppLayout.modalWidth,
-                  ),
-                  child: _TaskTransition(
-                    animation: animation,
-                    sheet: sheet,
-                    reducedMotion: AppMotion.reduce(context),
-                    child: Material(
-                      color: AppColors.white,
-                      elevation: sheet ? 0 : AppOverlay.elevation,
-                      borderRadius: sheet
-                          ? BorderRadius.vertical(top: radius)
-                          : BorderRadius.all(radius),
-                      clipBehavior: Clip.antiAlias,
-                      child: MediaQuery.removeViewInsets(
-                        context: context,
-                        removeBottom: true,
-                        child: SafeArea(
-                          top: false,
-                          bottom: sheet,
-                          child: builder(
-                            context,
-                            AppTaskActions._(_dismiss, _complete),
-                          ),
-                        ),
+              child: contextual
+                  ? CustomSingleChildLayout(
+                      delegate: _AnchoredTask(
+                        anchor,
+                        MediaQuery.paddingOf(context),
                       ),
+                      child: surface,
+                    )
+                  : Align(
+                      alignment: sheet
+                          ? Alignment.bottomCenter
+                          : panel
+                          ? AlignmentDirectional.centerEnd
+                          : Alignment.center,
+                      child: surface,
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ),
@@ -221,16 +246,56 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
   ) => child;
 }
 
+/// Keeps a contextual account or notification panel aligned to the invoking control.
+class _AnchoredTask extends SingleChildLayoutDelegate {
+  _AnchoredTask(this.anchor, this.insets);
+  final Rect? anchor;
+  final EdgeInsets insets;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: (constraints.maxWidth - 32).clamp(0, 360),
+        maxHeight: (constraints.maxHeight - 32).clamp(0, double.infinity),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final right = anchor == null
+        ? size.width - 16
+        : anchor!.right - insets.left;
+    final bottom = anchor == null ? 8.0 : anchor!.bottom - insets.top;
+    return Offset(
+      (right - childSize.width).clamp(
+        16,
+        (size.width - childSize.width - 16).clamp(16, double.infinity),
+      ),
+      (bottom + 8)
+          .clamp(
+            16,
+            (size.height - childSize.height - 16).clamp(16, double.infinity),
+          )
+          .toDouble(),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant _AnchoredTask oldDelegate) =>
+      anchor != oldDelegate.anchor || insets != oldDelegate.insets;
+}
+
 class _TaskTransition extends StatefulWidget {
   const _TaskTransition({
     required this.animation,
     required this.sheet,
     required this.reducedMotion,
+    required this.contextual,
     required this.child,
   });
 
   final Animation<double> animation;
   final bool sheet;
+  final bool contextual;
   final bool reducedMotion;
   final Widget child;
 
@@ -255,7 +320,19 @@ class _TaskTransitionState extends State<_TaskTransition> {
   Widget build(BuildContext context) {
     if (widget.reducedMotion) return widget.child;
     if (!widget.sheet) {
-      return FadeTransition(opacity: _curved, child: widget.child);
+      return FadeTransition(
+        opacity: _curved,
+        child: widget.contextual
+            ? AnimatedBuilder(
+                animation: _curved,
+                builder: (_, child) => Transform.translate(
+                  offset: Offset(0, -8 * (1 - _curved.value)),
+                  child: child,
+                ),
+                child: widget.child,
+              )
+            : widget.child,
+      );
     }
     return SlideTransition(
       position: _curved.drive(

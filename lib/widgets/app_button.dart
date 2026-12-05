@@ -12,6 +12,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.kind = AppButtonKind.primary,
     this.loadingLabel,
+    this.icon,
     this.focusNode,
     this.autofocus = false,
   });
@@ -20,6 +21,7 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final AppButtonKind kind;
   final String? loadingLabel;
+  final IconData? icon;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -93,7 +95,17 @@ class AppButton extends StatelessWidget {
       ),
       child: loading
           ? Semantics(liveRegion: true, child: Text(loadingLabel!))
-          : Text(label),
+          : icon == null
+          ? Text(label)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(child: Text(label)),
+              ],
+            ),
     );
   }
 }
@@ -105,9 +117,11 @@ class AppIconButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.focusNode,
+    this.content,
     this.autofocus = false,
   });
 
+  final Widget? content;
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
@@ -117,7 +131,7 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: label,
-    icon: Icon(icon),
+    icon: content ?? Icon(icon),
     onPressed: onPressed,
     focusNode: focusNode,
     autofocus: autofocus,
