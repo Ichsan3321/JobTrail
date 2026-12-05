@@ -30,7 +30,11 @@ void main() {
 }
 
 class OfflineAuth implements GoogleOAuthProvider {
-  OfflineAuth({required this.view, this.longText = false}) {
+  OfflineAuth({
+    required this.view,
+    this.longText = false,
+    this.alternateAccount = false,
+  }) {
     _session = switch (view) {
       'home' || 'loading' || 'empty' || 'error' || 'cached-error' => _signedIn,
       'recovery' => AuthSession.recovery(
@@ -45,6 +49,7 @@ class OfflineAuth implements GoogleOAuthProvider {
 
   final String view;
   final bool longText;
+  final bool alternateAccount;
   final _sessions = StreamController<AuthSession>.broadcast();
   late AuthSession _session;
 
@@ -96,7 +101,17 @@ class OfflineAuth implements GoogleOAuthProvider {
     await Future<void>.delayed(const Duration(milliseconds: 320));
     if (view == 'invalid-login') throw AuthIssue.invalidCredentials;
     if (view == 'unconfirmed') throw AuthIssue.emailUnconfirmed;
-    _emit(_signedIn);
+    _emit(
+      alternateAccount && email.toLowerCase() == 'raka@example.invalid'
+          ? AuthSession.authenticated(
+              'offline-raka',
+              DateTime.now().add(const Duration(hours: 1)),
+              sessionId: 'fictional-second-session',
+              displayName: 'Raka',
+              email: 'raka@example.invalid',
+            )
+          : _signedIn,
+    );
   }
 
   @override

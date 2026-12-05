@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../models/agenda.dart';
 import '../models/app_document.dart';
@@ -125,6 +126,36 @@ abstract interface class JobTrailRepository {
   });
   Future<String> deleteDocument(String id, int expectedRevision);
   void dispose();
+}
+
+/// Optional binary capability. A repository must authorize every read against
+/// its account and the committed file generation from the visible snapshot.
+abstract interface class DocumentBinaryRepository
+    implements JobTrailRepository {
+  DocumentFile? fileFor(AppDocument document);
+  Future<Uint8List> readFile(DocumentFile file);
+  Future<DocumentReceipt> savePdf(
+    AppDocument document,
+    SaveMode mode,
+    PdfSelection selection, {
+    int? expectedRevision,
+  });
+}
+
+typedef DocumentFile = ({
+  String documentId,
+  String generation,
+  String name,
+  int size,
+});
+
+class PdfSelection {
+  PdfSelection(this.name, Uint8List bytes)
+    : bytes = Uint8List.fromList(bytes).asUnmodifiableView();
+
+  static const maxBytes = 10 * 1000 * 1000;
+  final String name;
+  final Uint8List bytes;
 }
 
 /// Allocate once per create intent and retain it with the immutable draft.

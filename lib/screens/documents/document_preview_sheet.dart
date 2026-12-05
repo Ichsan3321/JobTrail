@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_motion.dart';
+import 'document_pdf.dart';
+import 'document_reading_pane.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/app_document.dart';
 import '../../models/application.dart';
@@ -9,44 +12,101 @@ Future<void> showDocumentPreview(
   BuildContext context, {
   required JobTrailStore store,
   required String documentId,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-  ),
-  builder: (context) => ListenableBuilder(
-    listenable: store,
-    builder: (context, _) {
-      final document = store.documentById(documentId);
-      if (document == null) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Dokumen tidak tersedia.'),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Tutup'),
-                ),
-              ],
+}) {
+  final repository = store.documentFiles;
+  final initial = store.documentById(documentId);
+  if (repository != null &&
+      initial != null &&
+      repository.fileFor(initial) != null) {
+    return Navigator.of(context).push<void>(
+      AppMotion.pageRoute<void>(
+        context,
+        builder: (readerContext) => Scaffold(
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: store,
+              builder: (context, _) {
+                final document = store.documentById(documentId);
+                if (!identical(store.documentFiles, repository) ||
+                    !store.hasSnapshot ||
+                    document == null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const BackButton(),
+                      const Expanded(
+                        child: DocumentPdfMessage(
+                          icon: Icons.description_outlined,
+                          message: 'Dokumen tidak tersedia.',
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return DocumentReadingPane(
+                  document: document,
+                  repository: repository,
+                  canWrite: false,
+                  linked: [
+                    for (final app in store.applications)
+                      if (app.documentIds.contains(documentId))
+                        '${app.company} · ${app.position}',
+                  ],
+                  onBack: () => Navigator.of(readerContext).maybePop(),
+                  isAuthorized: (file) {
+                    final current = store.documentById(documentId);
+                    return store.hasSnapshot &&
+                        identical(store.documentFiles, repository) &&
+                        current != null &&
+                        repository.fileFor(current) == file;
+                  },
+                );
+              },
             ),
           ),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final document = store.documentById(documentId);
+        if (document == null) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Dokumen tidak tersedia.'),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Tutup'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        final linked = store.applications
+            .where((app) => app.documentIds.contains(documentId))
+            .toList();
+        return _DocumentPreviewSheet(
+          document: document,
+          linkedApplications: linked,
         );
-      }
-      final linked = store.applications
-          .where((app) => app.documentIds.contains(documentId))
-          .toList();
-      return _DocumentPreviewSheet(
-        document: document,
-        linkedApplications: linked,
-      );
-    },
-  ),
-);
+      },
+    ),
+  );
+}
 
 class _DocumentPreviewSheet extends StatelessWidget {
   const _DocumentPreviewSheet({

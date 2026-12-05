@@ -75,13 +75,23 @@ class AppShell extends StatelessWidget {
                         navigation: navigation,
                       ),
                     ),
-                    LegacyContentWidth(
-                      child: DocumentsScreen(
-                        store: store,
-                        isActiveTab: () =>
-                            navigation.selectedTab == AppTab.documents,
+                    if (store.documentFiles != null)
+                      TickerMode(
+                        enabled: tab == AppTab.documents,
+                        child: DocumentsScreen(
+                          store: store,
+                          isActiveTab: () =>
+                              navigation.selectedTab == AppTab.documents,
+                        ),
+                      )
+                    else
+                      LegacyContentWidth(
+                        child: DocumentsScreen(
+                          store: store,
+                          isActiveTab: () =>
+                              navigation.selectedTab == AppTab.documents,
+                        ),
                       ),
-                    ),
                     TickerMode(
                       enabled: tab == AppTab.statistics,
                       child: StatisticsScreen(store: store),

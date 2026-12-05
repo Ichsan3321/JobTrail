@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:jobtrail/models/app_document.dart';
 import 'package:jobtrail/app.dart';
 import 'package:jobtrail/data/jobtrail_repository.dart';
 import 'package:jobtrail/models/agenda.dart';
@@ -6,24 +8,46 @@ import 'package:jobtrail/models/application.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/models/status_history.dart';
 
-import '../test/support/fake_jobtrail_repository.dart';
+import 'offline_document_repository.dart';
 import 'auth_home_demo.dart' show OfflineAuth, demoSnapshot;
 
 /// A local entry point exercising the real routes with account-scoped fixtures.
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   final query = Uri.base.queryParameters;
   final view = query['view'] ?? 'login';
   final longText = query['long'] == '1';
+  final sampleFiles = <String, PdfSelection>{};
+  for (final (id, name) in [
+    ('doc-cv', 'cv-nara.pdf'),
+    ('doc-portfolio', 'portofolio-riset.pdf'),
+  ]) {
+    try {
+      final data = await rootBundle.load('fixtures/$name');
+      sampleFiles[id] = PdfSelection(
+        name,
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+    } on FlutterError {
+      // The demo still works without seeded attachments.
+    }
+  }
   final scenario = _WorkflowFixture(
     query['write'],
     seed: demoSnapshot(empty: view == 'empty', longText: longText),
     view: view,
     longText: longText,
+    sampleFiles: sampleFiles,
+    fileScenario: query['files'],
   );
   runApp(
     JobTrailApp(
-      authProvider: OfflineAuth(view: view, longText: longText),
-      repositoryFactory: (_) => scenario.newRepository(),
+      authProvider: OfflineAuth(
+        view: view,
+        longText: longText,
+        alternateAccount: true,
+      ),
+      repositoryFactory: (userId) => scenario.newRepository(userId),
       disposeSessionProvider: true,
     ),
   );
@@ -35,16 +59,21 @@ class _WorkflowFixture {
     required this.seed,
     required this.view,
     required this.longText,
+    required this.sampleFiles,
+    this.fileScenario,
   });
 
   final JobTrailSnapshot seed;
   final String view;
   final bool longText;
   final String? _firstWrite;
+  final Map<String, PdfSelection> sampleFiles;
+  final String? fileScenario;
 
-  FakeJobTrailRepository newRepository() {
+  OfflineDocumentRepository newRepository(String userId) {
+    final alternate = userId != 'offline-nara';
     final applications = {
-      for (final app in seed.applications)
+      for (final app in alternate ? const <Application>[] : seed.applications)
         app.id: app.id == 'nusa'
             ? Application(
                 id: app.id,
@@ -158,108 +187,161 @@ class _WorkflowFixture {
       }
     }
 
-    return FakeJobTrailRepository(() async {
-        readCount++;
-        await Future<void>.delayed(
-          Duration(
-            milliseconds: view == 'loading' && readCount == 1 ? 4500 : 240,
-          ),
-        );
-        if (failedReloads > 0 || (view == 'error' && readCount == 1)) {
-          if (failedReloads > 0) failedReloads--;
-          throw const RepositoryFailure(RepositoryIssue.network);
-        }
-        return JobTrailSnapshot(
-          referenceDate: seed.referenceDate,
-          referenceInstantUtc: seed.referenceInstantUtc,
-          applications: applications.values,
-          agendas: agendas.values.where(
-            (agenda) => applications.containsKey(agenda.applicationId),
-          ),
-          documents: seed.documents,
-          history: history,
-          applicationRevisions: revisions,
-          hasEntityRevisions: true,
-        );
-      })
-      ..create = (id, draft) async {
-        await beforeWrite();
-        if (createReceipts[id] case final receipt?) {
-          return (id: id, revision: receipt, replayed: true);
-        }
-        final application = Application.fromDraft(id, draft);
-        applications[id] = application;
-        revisions[id] = createReceipts[id] = 1;
-        record(application);
-        afterWrite();
-        return (id: id, revision: 1, replayed: false);
-      }
-      ..applicationUpdate = (id, revision, draft) async {
-        await beforeWrite();
-        final previous = checkRevision(id, revision);
-        final application = Application.fromDraft(id, draft);
-        applications[id] = application;
-        revisions[id] = revision + 1;
-        if (application.status != previous.status) record(application);
-        afterWrite();
-        return (id: id, revision: revision + 1);
-      }
-      ..status = (id, revision, status) async {
-        await beforeWrite();
-        final previous = checkRevision(id, revision);
-        final application = Application.fromDraft(
-          id,
-          previous.withStatus(status),
-        );
-        applications[id] = application;
-        revisions[id] = revision + 1;
-        if (status != previous.status) record(application);
-        afterWrite();
-        return (id: id, revision: revision + 1);
-      }
-      ..agendaSave = (agenda, mode, expected) async {
-        await beforeWrite();
-        if (!applications.containsKey(agenda.applicationId)) {
-          throw const RepositoryFailure(RepositoryIssue.unavailable);
-        }
-        if (mode == SaveMode.create) {
-          if (agendaCreates[agenda.id] case final existing?) {
-            if (existing.applicationId != agenda.applicationId ||
-                existing.type != agenda.type ||
-                existing.scheduledAt != agenda.scheduledAt ||
-                existing.locationOrLink != agenda.locationOrLink ||
-                existing.notes != agenda.notes) {
-              throw const RepositoryFailure(RepositoryIssue.createConflict);
+    late final OfflineDocumentRepository repository;
+    repository =
+        OfflineDocumentRepository(
+            () async {
+              readCount++;
+              await Future<void>.delayed(
+                Duration(
+                  milliseconds: view == 'loading' && readCount == 1
+                      ? 4500
+                      : 240,
+                ),
+              );
+              if (failedReloads > 0 || (view == 'error' && readCount == 1)) {
+                if (failedReloads > 0) failedReloads--;
+                throw const RepositoryFailure(RepositoryIssue.network);
+              }
+              return JobTrailSnapshot(
+                referenceDate: seed.referenceDate,
+                referenceInstantUtc: seed.referenceInstantUtc,
+                applications: applications.values,
+                agendas: agendas.values.where(
+                  (agenda) => applications.containsKey(agenda.applicationId),
+                ),
+                documents: repository.publishDocuments(),
+                history: history,
+                applicationRevisions: revisions,
+                hasEntityRevisions: true,
+              );
+            },
+            documents: [
+              if (!alternate) ...seed.documents,
+              if (!alternate && view != 'empty')
+                AppDocument(
+                  id: 'doc-legacy',
+                  title: 'CV awal magang',
+                  category: DocumentCategory.cvResume,
+                  fileName: 'cv-awal.pdf',
+                  version: '1.0',
+                  updatedAt: seed.referenceDate.subtract(
+                    const Duration(days: 9),
+                  ),
+                ),
+              if (!alternate && fileScenario == 'errors')
+                AppDocument(
+                  id: 'doc-corrupt',
+                  title: 'Dokumen rusak',
+                  category: DocumentCategory.portfolio,
+                  fileName: 'rusak.pdf',
+                  version: '1.0',
+                  updatedAt: seed.referenceDate,
+                ),
+            ],
+            files: {
+              if (!alternate) ...sampleFiles,
+              if (!alternate && fileScenario == 'errors')
+                'doc-corrupt': PdfSelection(
+                  'rusak.pdf',
+                  Uint8List.fromList('%PDF-1.7 broken'.codeUnits),
+                ),
+            },
+            isLinked: (id) =>
+                applications.values.any((app) => app.documentIds.contains(id)),
+            failReplacement: fileScenario == 'fail-replace',
+          )
+          ..create = (id, draft) async {
+            await beforeWrite();
+            if (createReceipts[id] case final receipt?) {
+              return (id: id, revision: receipt, replayed: true);
             }
-            return (id: agenda.id, revision: existing.revision, replayed: true);
+            final application = Application.fromDraft(id, draft);
+            applications[id] = application;
+            revisions[id] = createReceipts[id] = 1;
+            record(application);
+            afterWrite();
+            return (id: id, revision: 1, replayed: false);
           }
-          final created = atRevision(agenda, 1);
-          agendas[agenda.id] = agendaCreates[agenda.id] = created;
-          afterWrite();
-          return (id: created.id, revision: created.revision, replayed: false);
-        }
-        checkAgendaRevision(agenda.id, expected);
-        final updated = atRevision(agenda, expected! + 1);
-        agendas[updated.id] = updated;
-        afterWrite();
-        return (id: updated.id, revision: updated.revision, replayed: false);
-      }
-      ..agendaDelete = (id, expected) async {
-        await beforeWrite();
-        checkAgendaRevision(id, expected);
-        agendas.remove(id);
-        afterWrite();
-        return id;
-      }
-      ..applicationDelete = (id, revision) async {
-        await beforeWrite();
-        checkRevision(id, revision);
-        applications.remove(id);
-        revisions.remove(id);
-        agendas.removeWhere((_, agenda) => agenda.applicationId == id);
-        history.removeWhere((event) => event.applicationId == id);
-        afterWrite();
-        return id;
-      };
+          ..applicationUpdate = (id, revision, draft) async {
+            await beforeWrite();
+            final previous = checkRevision(id, revision);
+            final application = Application.fromDraft(id, draft);
+            applications[id] = application;
+            revisions[id] = revision + 1;
+            if (application.status != previous.status) record(application);
+            afterWrite();
+            return (id: id, revision: revision + 1);
+          }
+          ..status = (id, revision, status) async {
+            await beforeWrite();
+            final previous = checkRevision(id, revision);
+            final application = Application.fromDraft(
+              id,
+              previous.withStatus(status),
+            );
+            applications[id] = application;
+            revisions[id] = revision + 1;
+            if (status != previous.status) record(application);
+            afterWrite();
+            return (id: id, revision: revision + 1);
+          }
+          ..agendaSave = (agenda, mode, expected) async {
+            await beforeWrite();
+            if (!applications.containsKey(agenda.applicationId)) {
+              throw const RepositoryFailure(RepositoryIssue.unavailable);
+            }
+            if (mode == SaveMode.create) {
+              if (agendaCreates[agenda.id] case final existing?) {
+                if (existing.applicationId != agenda.applicationId ||
+                    existing.type != agenda.type ||
+                    existing.scheduledAt != agenda.scheduledAt ||
+                    existing.locationOrLink != agenda.locationOrLink ||
+                    existing.notes != agenda.notes) {
+                  throw const RepositoryFailure(RepositoryIssue.createConflict);
+                }
+                return (
+                  id: agenda.id,
+                  revision: existing.revision,
+                  replayed: true,
+                );
+              }
+              final created = atRevision(agenda, 1);
+              agendas[agenda.id] = agendaCreates[agenda.id] = created;
+              afterWrite();
+              return (
+                id: created.id,
+                revision: created.revision,
+                replayed: false,
+              );
+            }
+            checkAgendaRevision(agenda.id, expected);
+            final updated = atRevision(agenda, expected! + 1);
+            agendas[updated.id] = updated;
+            afterWrite();
+            return (
+              id: updated.id,
+              revision: updated.revision,
+              replayed: false,
+            );
+          }
+          ..agendaDelete = (id, expected) async {
+            await beforeWrite();
+            checkAgendaRevision(id, expected);
+            agendas.remove(id);
+            afterWrite();
+            return id;
+          }
+          ..applicationDelete = (id, revision) async {
+            await beforeWrite();
+            checkRevision(id, revision);
+            applications.remove(id);
+            revisions.remove(id);
+            agendas.removeWhere((_, agenda) => agenda.applicationId == id);
+            history.removeWhere((event) => event.applicationId == id);
+            afterWrite();
+            return id;
+          };
+    return repository;
   }
 }

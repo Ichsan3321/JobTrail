@@ -114,6 +114,13 @@ class JobTrailStore extends ChangeNotifier {
   final _agendaRecovery = <String, _AgendaMutationRecovery>{};
 
   bool get isConnected => _repository != null;
+
+  DocumentBinaryRepository? get documentFiles {
+    if (_disposed || _sessionSuspended) return null;
+    final repository = _repository;
+    return repository is DocumentBinaryRepository ? repository : null;
+  }
+
   bool get allowsLocalWrites => !isConnected && !_disposed;
   StorePhase get phase => _phase;
   RepositoryFailure? get failure => _failure;
@@ -418,11 +425,28 @@ class JobTrailStore extends ChangeNotifier {
     AppDocument item,
     SaveMode mode, {
     int? expectedRevision,
+    PdfSelection? pdf,
   }) async {
     _requireDocumentMutationAvailable();
     return _mutate(
-      (repo) =>
-          repo.saveDocument(item, mode, expectedRevision: expectedRevision),
+      (repo) {
+        if (pdf == null) {
+          return repo.saveDocument(
+            item,
+            mode,
+            expectedRevision: expectedRevision,
+          );
+        }
+        if (repo is! DocumentBinaryRepository) {
+          throw const RepositoryFailure(RepositoryIssue.forbidden);
+        }
+        return repo.savePdf(
+          item,
+          mode,
+          pdf,
+          expectedRevision: expectedRevision,
+        );
+      },
       onCommitted: (receipt, current) {
         if (mode == SaveMode.update) {
           _rememberDocumentReceipt((
