@@ -24,13 +24,13 @@ String pdfSize(int bytes) => bytes >= 1000000
     : '${math.max(1, (bytes / 1000).ceil())} KB';
 
 Future<PdfSelection?> pickDocumentPdf() async {
-  final files = await FilePicker.pickFiles(
+  final file = await FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: const ['pdf'],
   );
-  if (files.isEmpty) return null;
+  if (file == null) return null;
   try {
-    return await _readPickedPdf(files.single);
+    return await _readPickedPdf(file);
   } finally {
     // Android's picker imports a private cache copy. The demo keeps only the
     // validated bytes and no longer needs the plugin's copy.
