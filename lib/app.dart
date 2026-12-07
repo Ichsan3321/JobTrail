@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'core/constants/app_dates.dart';
 import 'core/routes/app_navigation.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_preference.dart';
 import 'core/theme/app_motion.dart';
 import 'core/theme/app_layout.dart';
 import 'data/jobtrail_repository.dart';
@@ -39,6 +40,7 @@ class JobTrailApp extends StatefulWidget {
     this.accountHomeBuilder,
     this.repositoryFactory,
     this.configurationError,
+    this.themePreference,
   });
 
   /// Debug-only shell harness. Profile/release always require the auth gate.
@@ -48,6 +50,7 @@ class JobTrailApp extends StatefulWidget {
   final AccountHomeBuilder? accountHomeBuilder;
   final AccountRepositoryFactory? repositoryFactory;
   final String? configurationError;
+  final ThemePreference? themePreference;
 
   /// Caller owns and disposes an injected store. Otherwise the app owns it.
   final JobTrailStore? store;
@@ -58,15 +61,22 @@ class JobTrailApp extends StatefulWidget {
 class _JobTrailAppState extends State<JobTrailApp> {
   late final JobTrailStore store = widget.store ?? JobTrailStore.demo();
   AppNavigation? _demoNavigation;
+  final ThemePreference _defaultTheme = ThemePreference();
   @override
   void dispose() {
     _demoNavigation?.dispose();
+    _defaultTheme.dispose();
     if (_demoNavigation != null && widget.store == null) store.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemePreferenceScope(
+    preference: widget.themePreference ?? _defaultTheme,
+    child: _buildApp(),
+  );
+
+  Widget _buildApp() {
     final error = widget.configurationError;
     if (error != null) {
       return _AppFrame(
@@ -111,6 +121,11 @@ class _AppFrame extends StatelessWidget {
     title: 'JobTrail',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    darkTheme: AppTheme.midnight,
+    themeMode: ThemePreferenceScope.maybeOf(context)?.mode ?? ThemeMode.system,
+    themeAnimationDuration: MediaQuery.maybeDisableAnimationsOf(context) == true
+        ? Duration.zero
+        : AppMotion.theme,
     navigatorKey: navigatorKey,
     scaffoldMessengerKey: messengerKey,
     home: home,

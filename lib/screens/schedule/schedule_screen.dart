@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_palette.dart';
+
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_layout.dart';
@@ -15,17 +17,6 @@ import 'delete_agenda_dialog.dart';
 import 'schedule_agenda_card.dart';
 import 'schedule_format.dart';
 
-TextStyle _text(
-  double size, {
-  Color color = AppColors.navy,
-  FontWeight weight = FontWeight.w400,
-}) => TextStyle(
-  fontFamily: AppTypography.bodyFamily,
-  fontSize: size,
-  color: color,
-  fontWeight: weight,
-);
-
 /// S05 Interview Schedule (Figma `270:3817`, states `333:4879`, `333:4578`).
 /// Reads agendas from the shared store; "today" is `store.referenceDate`.
 class ScheduleScreen extends StatefulWidget {
@@ -33,15 +24,33 @@ class ScheduleScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.navigation,
+    this.monthCalendar = const bool.fromEnvironment(
+      'JOBTRAIL_V2_MONTH_CALENDAR',
+    ),
   });
   final JobTrailStore store;
   final AppNavigation navigation;
+  final bool monthCalendar;
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  int _weekOffset = 0;
+  AppPalette get _palette => AppPalette.of(context);
+
+  TextStyle _text(
+    double size, {
+    Color? color,
+    FontWeight weight = FontWeight.w400,
+  }) => TextStyle(
+    fontFamily: AppTypography.bodyFamily,
+    fontSize: size,
+    color: color ?? _palette.textPrimary,
+    fontWeight: weight,
+  );
+
+  bool get _monthCalendar => widget.monthCalendar;
+  int _periodOffset = 0;
   DateTime? _selectedDate;
   AgendaType? _normalType;
   AgendaType? _relatedType;
@@ -299,11 +308,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       widget.navigation.showTab(AppTab.schedule);
     }
     setState(() {
-      _weekOffset =
-          ScheduleFormat.weekStartSunday(date)
-              .difference(ScheduleFormat.weekStartSunday(store.referenceDate))
-              .inDays ~/
-          7;
+      _periodOffset = _monthCalendar
+          ? ScheduleFormat.monthDistance(store.referenceDate, date)
+          : ScheduleFormat.weekStartSunday(date)
+                    .difference(
+                      ScheduleFormat.weekStartSunday(store.referenceDate),
+                    )
+                    .inDays ~/
+                7;
       _selectedDate = stayRelated ? null : date;
       _type = null;
     });
@@ -321,9 +333,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       );
   }
 
-  void _shiftWeek(int delta) => setState(() {
+  void _shiftPeriod(int delta) => setState(() {
     _newContext();
-    _weekOffset += delta;
+    _periodOffset += delta;
     _selectedDate = null;
   });
 
@@ -335,8 +347,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _selectType(AgendaType? type) => setState(() {
     _newContext();
     _type = type;
-    // Figma: "ketuk Semua untuk melihat agenda minggu ini".
-    if (type == null) _selectedDate = null;
+    // Preserve the released week shortcut while the month view treats
+    // agenda type and the selected date as independent filters.
+    if (!_monthCalendar && type == null) _selectedDate = null;
   });
 
   static DateTime _dateOf(Agenda agenda) =>
@@ -347,14 +360,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     listenable: Listenable.merge([store, widget.navigation]),
     builder: (context, _) {
       final today = store.referenceDate;
-      final weekStart = ScheduleFormat.addDays(
-        ScheduleFormat.weekStartSunday(today),
-        7 * _weekOffset,
-      );
-      final weekEnd = ScheduleFormat.addDays(weekStart, 7);
-      final days = [
-        for (var i = 0; i < 7; i++) ScheduleFormat.addDays(weekStart, i),
-      ];
+      final periodStart = _monthCalendar
+          ? AppDates.date(today.year, today.month + _periodOffset, 1)
+          : ScheduleFormat.addDays(
+              ScheduleFormat.weekStartSunday(today),
+              7 * _periodOffset,
+            );
+      final periodEnd = _monthCalendar
+          ? AppDates.date(periodStart.year, periodStart.month + 1, 1)
+          : ScheduleFormat.addDays(periodStart, 7);
+      final days = _monthCalendar
+          ? ScheduleFormat.monthSlots(periodStart)
+          : [
+              for (var i = 0; i < 7; i++)
+                ScheduleFormat.addDays(periodStart, i),
+            ];
 
       final appFilter = widget.navigation.scheduleApplicationId;
       final filterApp = appFilter == null
@@ -365,13 +385,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               .where((a) => store.applicationById(a.applicationId) != null)
               .toList()
             ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-      final inWeek = scoped.where((a) {
+      final inPeriod = scoped.where((a) {
         final date = _dateOf(a);
-        return !date.isBefore(weekStart) && date.isBefore(weekEnd);
+        return !date.isBefore(periodStart) && date.isBefore(periodEnd);
       }).toList();
       // Related-application view lists every agenda of that application.
-      final base = appFilter == null ? inWeek : scoped;
-      // Day selection only applies to the week view.
+      final base = appFilter == null ? inPeriod : scoped;
       final selected = appFilter == null ? _selectedDate : null;
       final dayFiltered = selected == null
           ? base
@@ -382,20 +401,46 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
       final waiting = !store.hasSnapshot && store.phase == StorePhase.loading;
       final failed = !store.hasSnapshot && store.phase == StorePhase.error;
-      final calendar = _calendar(
-        days,
-        weekStart,
-        weekEnd,
-        today,
-        base,
-        datesResolved: !waiting && !failed,
-      );
+      final calendar = _monthCalendar
+          ? _monthCalendarCard(
+              context,
+              days,
+              periodStart,
+              periodEnd,
+              today,
+              base,
+              datesResolved: !waiting && !failed,
+            )
+          : _calendar(
+              days.cast<DateTime>(),
+              periodStart,
+              periodEnd,
+              today,
+              base,
+              datesResolved: !waiting && !failed,
+            );
+      final upcoming = selected == null || !_monthCalendar
+          ? const <Agenda>[]
+          : base
+                .where(
+                  (a) =>
+                      _dateOf(a).isAfter(selected) &&
+                      !a.scheduledAt.isBefore(store.referenceInstantUtc) &&
+                      (_type == null || a.type == _type),
+                )
+                .toList();
       final agenda = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            appFilter == null ? 'Agenda minggu ini' : 'Agenda terkait',
-            style: AppTypography.section,
+            appFilter != null
+                ? 'Agenda terkait'
+                : !_monthCalendar
+                ? 'Agenda minggu ini'
+                : selected != null
+                ? 'Agenda Hari Terpilih'
+                : 'Agenda ${ScheduleFormat.monthYear(periodStart)}',
+            style: _palette.typography.section,
           ),
           const SizedBox(height: AppSpacing.xs),
           if (waiting)
@@ -416,6 +461,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ...(visible.isEmpty
                 ? _emptyGroup(selected)
                 : _groups(visible, today)),
+            if (upcoming.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Agenda Berikutnya',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              ..._groups(upcoming, today),
+            ],
           ],
         ],
       );
@@ -429,7 +483,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             children: [
               calendar,
               const SizedBox(height: AppSpacing.sm),
-              if (!waiting && !failed)
+              if (!_monthCalendar && !waiting && !failed)
                 narrow
                     ? _inset(_summary(today, scoped, base, dayFiltered))
                     : _summary(today, scoped, base, dayFiltered),
@@ -522,10 +576,176 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       const SizedBox(height: AppSpacing.xs),
       Semantics(
         header: true,
-        child: const Text('Jadwal Seleksi', style: AppTypography.heading),
+        child: Text('Jadwal Seleksi', style: _palette.typography.heading),
       ),
     ],
   );
+
+  Widget _monthCalendarCard(
+    BuildContext context,
+    List<DateTime?> slots,
+    DateTime start,
+    DateTime end,
+    DateTime today,
+    List<Agenda> agendas, {
+    required bool datesResolved,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final counts = <DateTime, int>{};
+    if (datesResolved) {
+      for (final agenda in agendas) {
+        counts.update(_dateOf(agenda), (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    final canGoBack = start.isAfter(ScheduleFormat.firstDate);
+    final canGoForward = !end.isAfter(ScheduleFormat.lastDate);
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  key: const ValueKey('schedule-month-prev'),
+                  tooltip: 'Bulan sebelumnya',
+                  onPressed: canGoBack ? () => _shiftPeriod(-1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    ScheduleFormat.monthYear(start),
+                    key: const ValueKey('schedule-month-title'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('schedule-month-next'),
+                  tooltip: 'Bulan berikutnya',
+                  onPressed: canGoForward ? () => _shiftPeriod(1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                for (final label in const [
+                  'Min',
+                  'Sen',
+                  'Sel',
+                  'Rab',
+                  'Kam',
+                  'Jum',
+                  'Sab',
+                ])
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(label, style: theme.textTheme.labelMedium),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (var index = 0; index < slots.length; index += 7)
+              Row(
+                children: [
+                  for (final day in slots.getRange(index, index + 7))
+                    Expanded(
+                      child: day == null
+                          ? const SizedBox(height: 48)
+                          : _monthDay(
+                              day,
+                              today,
+                              counts[day] ?? 0,
+                              datesResolved,
+                            ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _monthDay(DateTime day, DateTime today, int count, bool resolved) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isSelected = day == _selectedDate;
+    final isToday = day == today;
+    final textColor = isSelected ? colors.onPrimary : colors.onSurface;
+    final hasAgenda = resolved && count > 0;
+    final label = [
+      ScheduleFormat.dayMonthLong(day),
+      if (isToday) 'hari ini',
+      if (resolved) '$count agenda',
+      if (isSelected) 'terpilih',
+    ].join(', ');
+    final radius = BorderRadius.circular(AppRadius.button);
+
+    return Semantics(
+      label: label,
+      button: true,
+      selected: isSelected,
+      onTap: () => _toggleDate(day),
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('schedule-day-${day.toIso8601String().substring(0, 10)}'),
+        borderRadius: radius,
+        focusColor: colors.primaryContainer,
+        onTap: () => _toggleDate(day),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: Ink(
+            height: 44,
+            decoration: BoxDecoration(
+              color: isSelected ? colors.primary : Colors.transparent,
+              borderRadius: radius,
+              border: isToday
+                  ? Border.all(
+                      color: isSelected ? colors.onPrimary : colors.primary,
+                      width: 2,
+                    )
+                  : null,
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${day.day}',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: textColor,
+                    ),
+                  ),
+                ),
+                if (hasAgenda)
+                  Positioned(
+                    bottom: 3,
+                    child: Icon(
+                      Icons.circle,
+                      size: 5,
+                      color: isSelected ? textColor : colors.primary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _calendar(
     List<DateTime> days,
@@ -541,7 +761,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         : ScheduleFormat.dayMonth(weekStart);
     final weekLabel = '$first–${ScheduleFormat.dayMonth(last)} · WIB';
     return Material(
-      color: AppColors.primaryLight,
+      color: _palette.primaryLight,
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -569,8 +789,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               runSpacing: 4,
               children: [
                 if (datesResolved)
-                  const Text('• Ada agenda', style: AppTypography.caption),
-                Text(weekLabel, style: AppTypography.caption),
+                  Text('• Ada agenda', style: _palette.typography.caption),
+                Text(weekLabel, style: _palette.typography.caption),
               ],
             ),
           ),
@@ -603,7 +823,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: Material(
           key: const ValueKey('schedule-add-surface'),
           color: enabled
-              ? AppColors.primaryDark
+              ? _palette.primaryDark
               : theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(AppRadius.button),
           child: InkWell(
@@ -620,7 +840,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     Icon(
                       Icons.add,
                       key: const ValueKey('schedule-add-icon'),
-                      color: enabled ? AppColors.white : theme.disabledColor,
+                      color: enabled ? _palette.onPrimary : theme.disabledColor,
                       size: 22,
                     ),
                     if (showLabel) ...[
@@ -628,9 +848,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ExcludeSemantics(
                         child: Text(
                           'Tambah Agenda',
-                          style: AppTypography.strong.copyWith(
+                          style: _palette.typography.strong.copyWith(
                             color: enabled
-                                ? AppColors.white
+                                ? _palette.onPrimary
                                 : theme.disabledColor,
                           ),
                         ),
@@ -660,13 +880,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text(
                 // Month of the week's midpoint, so cross-month weeks read well.
                 ScheduleFormat.monthYear(ScheduleFormat.addDays(weekStart, 3)),
-                style: AppTypography.section,
+                style: _palette.typography.section,
               ),
               const SizedBox(height: 2),
               Text(
                 'Hari ini · ${ScheduleFormat.longDate(today)}',
                 key: const ValueKey('schedule-today'),
-                style: _text(12, color: AppColors.gray),
+                style: _text(12, color: _palette.gray),
               ),
             ],
           ),
@@ -676,13 +896,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           key: const ValueKey('schedule-week-prev'),
           tooltip: 'Minggu sebelumnya',
           icon: Icons.chevron_left,
-          onTap: canGoBack ? () => _shiftWeek(-1) : null,
+          onTap: canGoBack ? () => _shiftPeriod(-1) : null,
         ),
         _weekButton(
           key: const ValueKey('schedule-week-next'),
           tooltip: 'Minggu berikutnya',
           icon: Icons.chevron_right,
-          onTap: canGoForward ? () => _shiftWeek(1) : null,
+          onTap: canGoForward ? () => _shiftPeriod(1) : null,
         ),
       ],
     );
@@ -712,14 +932,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: _palette.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: _palette.border),
               ),
               child: Icon(
                 icon,
                 size: 18,
-                color: onTap == null ? AppColors.border : AppColors.navy,
+                color: onTap == null ? _palette.border : _palette.navy,
               ),
             ),
           ),
@@ -777,32 +997,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final Color labelColor;
     final Color dateColor;
     if (isSelected) {
-      background = AppColors.primary;
-      border = AppColors.primary;
-      labelColor = AppColors.white;
-      dateColor = AppColors.white;
+      background = _palette.primary;
+      border = _palette.primary;
+      labelColor = _palette.onPrimary;
+      dateColor = _palette.onPrimary;
     } else if (isToday) {
-      background = AppColors.primaryLight;
-      border = AppColors.primary;
-      labelColor = AppColors.primaryDark;
-      dateColor = AppColors.primaryDark;
+      background = _palette.primaryLight;
+      border = _palette.primary;
+      labelColor = _palette.primaryDark;
+      dateColor = _palette.primaryDark;
     } else if (!enabled) {
       // Outside the supported range (JT-BUG-012): visible but inert.
-      background = AppColors.background;
-      border = AppColors.border;
-      labelColor = AppColors.border;
-      dateColor = AppColors.border;
+      background = _palette.background;
+      border = _palette.border;
+      labelColor = _palette.border;
+      dateColor = _palette.border;
     } else {
-      background = AppColors.white;
-      border = AppColors.border;
-      labelColor = AppColors.gray;
-      dateColor = AppColors.navy;
+      background = _palette.white;
+      border = _palette.border;
+      labelColor = _palette.gray;
+      dateColor = _palette.navy;
     }
     final dots = <Color>[
       for (final a in agendas.take(3))
         isSelected
-            ? AppColors.white
-            : ScheduleAgendaCard.typeForeground(a.type),
+            ? _palette.onPrimary
+            : ScheduleAgendaCard.typeForeground(context, a.type),
     ];
     final label = [
       ScheduleFormat.dayMonthLong(day),
@@ -823,7 +1043,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       child: InkWell(
         key: ValueKey('schedule-day-${day.toIso8601String().substring(0, 10)}'),
         onTap: onTap,
-        focusColor: AppColors.primaryDark.withValues(alpha: .2),
+        focusColor: _palette.primaryDark.withValues(alpha: .2),
         borderRadius: radius,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -909,7 +1129,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       Expanded(
         child: Text(
           'Agenda untuk $company',
-          style: _text(12, color: AppColors.gray, weight: FontWeight.w600),
+          style: _text(12, color: _palette.gray, weight: FontWeight.w600),
         ),
       ),
       TextButton(
@@ -958,9 +1178,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: _palette.white,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: _palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -968,13 +1188,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           Text(
             title,
             key: const ValueKey('schedule-summary-title'),
-            style: AppTypography.strong,
+            style: _palette.typography.strong,
           ),
           const SizedBox(height: 4),
           Text(
             detail,
             key: const ValueKey('schedule-summary-detail'),
-            style: AppTypography.caption,
+            style: _palette.typography.caption,
           ),
         ],
       ),
@@ -1019,16 +1239,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     bool active,
     VoidCallback onTap,
   ) {
-    final color = active ? AppColors.primaryDark : AppColors.navy;
+    final color = active ? _palette.primaryDark : _palette.navy;
     return Semantics(
       selected: active,
       child: Material(
-        color: active ? AppColors.primaryLight : AppColors.white,
+        color: active ? _palette.primaryLight : _palette.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.button),
-          side: BorderSide(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
+          side: BorderSide(color: active ? _palette.primary : _palette.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1087,7 +1305,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         children: [
           Text(
             ScheduleFormat.longDayMonth(date),
-            style: _text(12, color: AppColors.gray, weight: FontWeight.w700),
+            style: _text(12, color: _palette.gray, weight: FontWeight.w700),
           ),
           Container(
             key: isPast
@@ -1097,14 +1315,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 : null,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: isPast ? AppColors.border : AppColors.primaryLight,
+              color: isPast ? _palette.border : _palette.primaryLight,
               borderRadius: BorderRadius.circular(AppRadius.chip),
             ),
             child: Text(
               badge,
               style: _text(
                 10,
-                color: isPast ? AppColors.gray : AppColors.primaryDark,
+                color: isPast ? _palette.gray : _palette.primaryDark,
                 weight: FontWeight.w700,
               ),
             ),
@@ -1148,36 +1366,38 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
             ScheduleFormat.longDayMonth(date),
-            style: _text(12, color: AppColors.gray, weight: FontWeight.w700),
+            style: _text(12, color: _palette.gray, weight: FontWeight.w700),
           ),
         ),
       Container(
         key: const ValueKey('schedule-empty'),
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: _palette.white,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: _palette.border),
         ),
         child: Column(
           children: [
             Container(
               width: 64,
               height: 64,
-              decoration: const BoxDecoration(
-                color: AppColors.peachTint,
+              decoration: BoxDecoration(
+                color: _palette.peachTint,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.calendar_today_outlined,
                 size: 28,
-                color: AppColors.peach,
+                color: _palette.peach,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               date != null
                   ? 'Belum ada agenda di tanggal ini'
+                  : _monthCalendar
+                  ? 'Belum ada agenda di bulan ini'
                   : 'Belum ada agenda di minggu ini',
               textAlign: TextAlign.center,
               style: _text(15, weight: FontWeight.w700),
@@ -1187,15 +1407,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               'Tambahkan jadwal tes atau interview dari lamaran yang sedang '
               'berjalan agar tidak terlewat.',
               textAlign: TextAlign.center,
-              style: _text(12, color: AppColors.gray),
+              style: _text(12, color: _palette.gray),
             ),
             const SizedBox(height: AppSpacing.md),
             FilledButton(
               key: const ValueKey('schedule-empty-add'),
               onPressed: _canAdd ? _openAddSheet : null,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
+                backgroundColor: _palette.primary,
+                foregroundColor: _palette.onPrimary,
                 minimumSize: const Size(180, 48),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.button),

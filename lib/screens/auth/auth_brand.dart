@@ -7,10 +7,12 @@ class AuthBrand extends StatelessWidget {
     this.size = 46,
     this.wordmark = true,
     this.tagline = true,
+    this.wordmarkSize = 20,
   });
   final double size;
   final bool wordmark;
   final bool tagline;
+  final double wordmarkSize;
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
@@ -33,9 +35,12 @@ class AuthBrand extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'JobTrail',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: wordmarkSize,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               if (tagline)
                 const Text(

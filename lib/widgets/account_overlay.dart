@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
 import '../core/theme/app_layout.dart';
+import '../core/theme/app_palette.dart';
+import '../core/theme/theme_preference.dart';
 import '../data/jobtrail_repository.dart';
 import '../data/jobtrail_store.dart';
 import 'app_button.dart';
@@ -16,17 +18,18 @@ class AccountAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final display = name?.trim();
+    final palette = AppPalette.of(context);
     return ExcludeSemantics(
       child: CircleAvatar(
         radius: size / 2,
-        backgroundColor: AppColors.primaryLight,
-        foregroundColor: AppColors.primaryDark,
+        backgroundColor: AppPalette.of(context).primaryContainer,
+        foregroundColor: palette.onPrimaryContainer,
         child: display == null || display.isEmpty
             ? const Icon(Icons.person_outline_rounded)
             : Text(
                 display.characters.first.toUpperCase(),
-                style: AppTypography.strong.copyWith(
-                  color: AppColors.primaryDark,
+                style: palette.typography.strong.copyWith(
+                  color: palette.onPrimaryContainer,
                 ),
               ),
       ),
@@ -53,10 +56,13 @@ Future<void> showAccountOverlay({
       builder: (context, actions) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
+          final palette = AppPalette.of(context);
+          final preference = ThemePreferenceScope.maybeOf(context);
+          final midnight = Theme.of(context).brightness == Brightness.dark;
           final refreshing = store.isRefreshing;
           final failed = store.phase == StorePhase.error;
           return AppTaskLayout(
-            title: 'Akun JobTrail',
+            title: 'Akun Saya',
             onDismiss: actions.dismiss,
             dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
             body: Column(
@@ -64,7 +70,7 @@ Future<void> showAccountOverlay({
               children: [
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
+                    color: AppPalette.of(context).primaryContainer,
                     borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
                   child: Padding(
@@ -81,11 +87,11 @@ Future<void> showAccountOverlay({
                                 name?.trim().isNotEmpty == true
                                     ? name!
                                     : 'Nama tidak tersedia',
-                                style: AppTypography.heading,
+                                style: palette.typography.cardTitle,
                               ),
                               Text(
                                 email ?? 'Email tidak tersedia',
-                                style: AppTypography.caption,
+                                style: palette.typography.caption,
                               ),
                             ],
                           ),
@@ -112,9 +118,7 @@ Future<void> showAccountOverlay({
                         Icon(
                           Icons.circle,
                           size: 8,
-                          color: refreshing
-                              ? AppColors.primary
-                              : AppColors.mintDark,
+                          color: refreshing ? palette.primary : palette.success,
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Expanded(
@@ -122,21 +126,50 @@ Future<void> showAccountOverlay({
                             refreshing
                                 ? 'Memuat ulang data akun…'
                                 : 'Terhubung ke JobTrail',
-                            style: AppTypography.caption,
+                            style: palette.typography.caption,
                           ),
                         ),
                       ],
                     ),
                   ),
                 const SizedBox(height: AppSpacing.sm),
-                ListTile(
-                  title: const Text(
-                    'Muat ulang data',
-                    style: AppTypography.strong,
+                if (preference != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    child: Text('TAMPILAN', style: palette.typography.metadata),
                   ),
+                  SwitchListTile(
+                    key: const ValueKey('account-theme-toggle'),
+                    title: Text('Tema aplikasi', style: palette.typography.strong),
+                    subtitle: Text(
+                      midnight ? 'Midnight' : 'Mode terang',
+                      style: palette.typography.caption,
+                    ),
+                    value: midnight,
+                    thumbIcon: WidgetStatePropertyAll(
+                      Icon(
+                        midnight
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                        size: 18,
+                      ),
+                    ),
+                    minTileHeight: AppControl.target.height,
+                    tileColor: palette.surfaceContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.button),
+                    ),
+                    onChanged: (enabled) => preference.setMode(
+                      enabled ? ThemeMode.dark : ThemeMode.light,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                ListTile(
+                  title: Text('Muat ulang data', style: palette.typography.strong),
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   minTileHeight: 48,
-                  tileColor: AppColors.background,
+                  tileColor: palette.surfaceContainer,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
@@ -146,7 +179,7 @@ Future<void> showAccountOverlay({
                   enabled: !refreshing && !store.isMutating,
                   onTap: refreshing || store.isMutating ? null : store.refresh,
                 ),
-                const Divider(height: AppSpacing.lg, color: AppColors.border),
+                Divider(height: AppSpacing.lg, color: palette.outlineVariant),
                 AppButton(
                   label: 'Keluar',
                   kind: AppButtonKind.destructive,

@@ -213,7 +213,7 @@ void main() {
       expect(positions[0], lessThan(positions[1]));
       expect(positions[1], lessThan(positions[2]));
 
-      final schedule = find.textContaining('Lihat semua');
+      final schedule = key('home-see-schedule');
       await tester.scrollUntilVisible(schedule, -120, scrollable: scroll);
       await tester.pumpAndSettle();
       await tester.tap(schedule);

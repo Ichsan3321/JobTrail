@@ -13,6 +13,7 @@ abstract final class AppMotion {
   static const sheetOut = Duration(milliseconds: 220);
   static const page = Duration(milliseconds: 220);
   static const navigation = Duration(milliseconds: 200);
+  static const theme = Duration(milliseconds: 200);
   static const feedback = Duration(milliseconds: 200);
   static const shimmer = Duration(milliseconds: 1600);
   static const reveal = Duration(milliseconds: 140);

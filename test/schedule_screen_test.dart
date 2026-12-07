@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/core/theme/app_palette.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
 import 'package:jobtrail/models/agenda.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/screens/schedule/schedule_agenda_card.dart';
-import 'package:jobtrail/widgets/status_chip.dart';
 
 Future<void> openSchedule(
   WidgetTester tester, {
@@ -502,22 +502,53 @@ void main() {
     expect(find.text('Nusa Digital'), findsOneWidget);
   });
 
-  test('agenda type colors reuse GSM status tokens', () {
-    expect(
-      ScheduleAgendaCard.typeForeground(AgendaType.test),
-      RecruitmentStatus.test.foreground,
-    );
-    expect(
-      ScheduleAgendaCard.typeBackground(AgendaType.test),
-      RecruitmentStatus.test.background,
-    );
-    expect(
-      ScheduleAgendaCard.typeForeground(AgendaType.interview),
-      RecruitmentStatus.interview.foreground,
-    );
-    expect(
-      ScheduleAgendaCard.typeBackground(AgendaType.interview),
-      RecruitmentStatus.interview.background,
-    );
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets('agenda type colors reuse theme status tokens: $brightness', (
+      tester,
+    ) async {
+      late BuildContext context;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: brightness,
+            extensions: [
+              brightness == Brightness.dark
+                  ? AppPalette.midnight
+                  : AppPalette.light,
+            ],
+          ),
+          home: Builder(
+            builder: (innerContext) {
+              context = innerContext;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      final palette = brightness == Brightness.dark
+          ? AppPalette.midnight
+          : AppPalette.light;
+
+      expect(Theme.of(context).extension<AppPalette>(), same(palette));
+
+      expect(
+        ScheduleAgendaCard.typeForeground(context, AgendaType.test),
+        palette.statusInk(RecruitmentStatus.test),
+      );
+      expect(
+        ScheduleAgendaCard.typeBackground(context, AgendaType.test),
+        palette.statusContainer(RecruitmentStatus.test),
+      );
+      expect(
+        ScheduleAgendaCard.typeForeground(context, AgendaType.interview),
+        palette.statusInk(RecruitmentStatus.interview),
+      );
+      expect(
+        ScheduleAgendaCard.typeBackground(context, AgendaType.interview),
+        palette.statusContainer(RecruitmentStatus.interview),
+      );
+    });
+  }
 }

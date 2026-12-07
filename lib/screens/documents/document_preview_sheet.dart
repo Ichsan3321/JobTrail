@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_motion.dart';
 import 'document_pdf.dart';
 import 'document_reading_pane.dart';
@@ -133,7 +133,7 @@ class _DocumentPreviewSheet extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: AppPalette.of(context).border,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -141,13 +141,13 @@ class _DocumentPreviewSheet extends StatelessWidget {
           const SizedBox(height: 18),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Pratinjau Metadata',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: AppPalette.of(context).navy,
                   ),
                 ),
               ),
@@ -171,12 +171,12 @@ class _DocumentPreviewSheet extends StatelessWidget {
             _MetadataRow(label: 'Catatan', value: document.notes),
           if (linkedApplications.isNotEmpty) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Terhubung dengan lamaran',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.navy,
+                color: AppPalette.of(context).navy,
               ),
             ),
             const SizedBox(height: 4),
@@ -185,7 +185,7 @@ class _DocumentPreviewSheet extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '• ${application.company} — ${application.position}',
-                  style: AppTypography.caption,
+                  style: AppPalette.of(context).typography.caption,
                 ),
               ),
           ],
@@ -194,13 +194,16 @@ class _DocumentPreviewSheet extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.primaryLight,
+              color: AppPalette.of(context).primaryLight,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'Ini hanya pratinjau metadata. File PDF/DOCX belum diunggah '
               'dan belum dapat dibuka.',
-              style: TextStyle(fontSize: 11, color: AppColors.primaryDark),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).primaryDark,
+              ),
             ),
           ),
         ],
@@ -220,13 +223,16 @@ class _MetadataRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final labelText = Text(label, style: AppTypography.caption);
+        final labelText = Text(
+          label,
+          style: AppPalette.of(context).typography.caption,
+        );
         final valueText = Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: AppColors.navy,
+            color: AppPalette.of(context).navy,
           ),
         );
         if (constraints.maxWidth < 280 ||

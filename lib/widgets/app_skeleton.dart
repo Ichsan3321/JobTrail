@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
 import '../core/theme/app_motion.dart';
+import '../core/theme/app_palette.dart';
 
 enum AppSkeletonTone { light, indigo }
 
@@ -91,13 +92,12 @@ class _AppSkeletonState extends State<AppSkeleton>
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final indigo = widget.tone == AppSkeletonTone.indigo;
-    final base = indigo
-        ? AppSkeletonColors.indigoBase
-        : AppSkeletonColors.lightBase;
+    final base = indigo ? AppSkeletonColors.indigoBase : palette.skeletonBase;
     final highlight = indigo
         ? AppSkeletonColors.indigoHighlight
-        : AppSkeletonColors.lightHighlight;
+        : palette.skeletonHighlight;
     final shapes = _SkeletonPalette(base: base, child: widget.child);
     return Semantics(
       label: widget.label,

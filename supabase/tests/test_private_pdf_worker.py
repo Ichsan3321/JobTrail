@@ -124,7 +124,7 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(self.transport.rpc.call_args.kwargs["p_rejected"])
 
     def test_infrastructure_failure_never_attests(self):
-        with patch("worker.validate_pdf", side_effect=WorkerFailure("unavailable")):
+        with patch.object(self.worker, "validator", side_effect=WorkerFailure("unavailable")):
             with self.assertRaises(WorkerFailure):
                 self.worker.validate(self.owner, self.operation)
         self.assertEqual([call.args[0] for call in self.transport.rpc.call_args_list], ["candidate"])

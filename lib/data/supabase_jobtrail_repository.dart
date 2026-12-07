@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,8 +9,11 @@ import '../models/agenda.dart';
 import '../models/app_document.dart';
 import '../models/application.dart';
 import '../models/recruitment_status.dart';
+import 'document_pdf_transport.dart';
 import 'jobtrail_repository.dart';
 import 'jobtrail_wire.dart';
+
+part 'supabase_document_pdf_repository.dart';
 
 typedef ScopedRpc = Future<Object?> Function(String name, WireObject arguments);
 
@@ -25,6 +31,7 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
   final bool Function() _isSameSession;
   final void Function()? _onDispose;
   bool _disposed = false;
+  bool _companyIdentitySupported = false;
 
   void _checkScope() {
     if (_disposed || !_isActive()) {
@@ -134,29 +141,40 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
     );
   }
 
+  JobTrailSnapshot _decodeSnapshot(Object? raw) {
+    final root = JobTrailWire.object(raw);
+    final snapshot = JobTrailWire.snapshot(root);
+    _companyIdentitySupported = root['company_identity_version'] == 1;
+    return snapshot;
+  }
+
   @override
-  Future<JobTrailSnapshot> loadSnapshot() => _call(
-    'load_snapshot',
-    () => const {},
-    JobTrailWire.snapshot,
-    write: false,
-  );
+  Future<JobTrailSnapshot> loadSnapshot() =>
+      _call('load_snapshot', () => const {}, _decodeSnapshot, write: false);
 
   @override
   Future<ApplicationCreateReceipt> createApplication(
     String id,
     ApplicationDraft draft,
-  ) => _call('create_application', () => JobTrailWire.application(id, draft), (
-    raw,
-  ) {
-    final row = JobTrailWire.object(raw);
-    final receipt = _applicationReceipt(raw, id);
-    return (
-      id: receipt.id,
-      revision: receipt.revision,
-      replayed: JobTrailWire.flag(row['replayed']),
-    );
-  });
+  ) => _call(
+    _companyIdentitySupported
+        ? 'create_application_company'
+        : 'create_application',
+    () => JobTrailWire.application(
+      id,
+      draft,
+      includeCompanyIdentity: _companyIdentitySupported,
+    ),
+    (raw) {
+      final row = JobTrailWire.object(raw);
+      final receipt = _applicationReceipt(raw, id);
+      return (
+        id: receipt.id,
+        revision: receipt.revision,
+        replayed: JobTrailWire.flag(row['replayed']),
+      );
+    },
+  );
 
   @override
   Future<ApplicationReceipt> updateApplication(
@@ -164,9 +182,15 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
     int revision,
     ApplicationDraft draft,
   ) => _call(
-    'update_application',
+    _companyIdentitySupported
+        ? 'update_application_company'
+        : 'update_application',
     () => {
-      ...JobTrailWire.application(id, draft),
+      ...JobTrailWire.application(
+        id,
+        draft,
+        includeCompanyIdentity: _companyIdentitySupported,
+      ),
       'p_expected_revision': JobTrailWire.positiveInt(revision),
     },
     (raw) => _applicationReceipt(raw, id),

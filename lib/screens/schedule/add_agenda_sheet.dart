@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_palette.dart';
+
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_layout.dart';
@@ -101,18 +103,6 @@ bool canStartAgendaCreate(JobTrailStore store) =>
         !store.isMutating &&
         (store.phase == StorePhase.ready || store.phase == StorePhase.empty));
 
-TextStyle _text(
-  double size, {
-  Color color = AppColors.navy,
-  FontWeight weight = FontWeight.w400,
-  String family = AppTypography.bodyFamily,
-}) => TextStyle(
-  fontFamily: family,
-  fontSize: size,
-  color: color,
-  fontWeight: weight,
-);
-
 class AddAgendaSheet extends StatefulWidget {
   const AddAgendaSheet({
     super.key,
@@ -138,6 +128,20 @@ class AddAgendaSheet extends StatefulWidget {
 }
 
 class _AddAgendaSheetState extends State<AddAgendaSheet> {
+  AppPalette get _palette => AppPalette.of(context);
+
+  TextStyle _text(
+    double size, {
+    Color? color,
+    FontWeight weight = FontWeight.w400,
+    String family = AppTypography.bodyFamily,
+  }) => TextStyle(
+    fontFamily: family,
+    fontSize: size,
+    color: color ?? _palette.textPrimary,
+    fontWeight: weight,
+  );
+
   final _formKey = GlobalKey<FormState>();
   final _dateFieldKey = GlobalKey<FormFieldState<void>>();
   final _location = TextEditingController();
@@ -366,7 +370,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
           : _isEdit
           ? 'Perubahan pada agenda ini belum disimpan dan akan hilang.'
           : 'Data yang sudah diisi belum disimpan dan akan hilang.',
-      style: AppTypography.body,
+      style: _palette.typography.body,
     ),
     footer: Wrap(
       alignment: WrapAlignment.end,
@@ -381,7 +385,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         TextButton(
           key: const ValueKey('agenda-discard-confirm'),
           onPressed: _finishDismissal,
-          style: TextButton.styleFrom(foregroundColor: AppColors.error),
+          style: TextButton.styleFrom(foregroundColor: _palette.error),
           child: const Text('Buang'),
         ),
       ],
@@ -1044,7 +1048,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                       width: AppSpacing.xl,
                       height: AppRadius.line,
                       decoration: BoxDecoration(
-                        color: AppColors.border,
+                        color: _palette.border,
                         borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                     ),
@@ -1135,8 +1139,8 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                 ),
               ),
               DecoratedBox(
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.border)),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: _palette.border)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -1172,7 +1176,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
             const SizedBox(height: 2),
             Text(
               'Pilih lamaran untuk agenda tes atau wawancara.',
-              style: _text(12, color: AppColors.gray),
+              style: _text(12, color: _palette.gray),
             ),
           ],
         ),
@@ -1184,13 +1188,13 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
             ? null
             : () => Navigator.maybePop(context),
         style: IconButton.styleFrom(
-          backgroundColor: AppColors.background,
+          backgroundColor: _palette.background,
           minimumSize: const Size(44, 44),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
         ),
-        icon: const Icon(Icons.close, size: 20, color: AppColors.navy),
+        icon: Icon(Icons.close, size: 20, color: _palette.navy),
       ),
     ],
   );
@@ -1202,21 +1206,21 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     String? errorText,
   }) => InputDecoration(
     hintText: hint,
-    hintStyle: _text(14, color: AppColors.gray),
+    hintStyle: _text(14, color: _palette.gray),
     errorText: errorText,
     errorMaxLines: 3,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     prefixIcon: prefix == null
         ? null
-        : Icon(prefix, size: 18, color: AppColors.gray),
+        : Icon(prefix, size: 18, color: _palette.gray),
     suffixIcon: suffix == null
         ? null
-        : Icon(suffix, size: 18, color: AppColors.navy),
+        : Icon(suffix, size: 18, color: _palette.navy),
     // Tighter than the default 48 px so picker values have room (393 px).
     suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      borderSide: BorderSide(color: _palette.primary, width: 1.5),
     ),
   );
 
@@ -1276,7 +1280,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
             initialValue: value,
             isExpanded: true,
             style: _text(14),
-            icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.navy),
+            icon: Icon(Icons.keyboard_arrow_down, color: _palette.navy),
             decoration: _decoration(
               hint: 'Pilih lamaran',
               prefix: Icons.work_outline,
@@ -1305,7 +1309,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
               : 'Hanya lamaran berstatus Screening, Test/Psikotes, atau '
                     'Interview yang dapat dipilih.',
           key: const ValueKey('agenda-application-helper'),
-          style: _text(11, color: AppColors.gray),
+          style: _text(11, color: _palette.gray),
         ),
       ],
     );
@@ -1357,7 +1361,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
 
   Widget _typeOption(AgendaType type) {
     final selected = _type == type;
-    final foreground = ScheduleAgendaCard.typeForeground(type);
+    final foreground = ScheduleAgendaCard.typeForeground(context, type);
     return Semantics(
       button: true,
       selected: selected,
@@ -1366,12 +1370,12 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
       excludeSemantics: true,
       child: Material(
         color: selected
-            ? ScheduleAgendaCard.typeBackground(type)
-            : AppColors.white,
+            ? ScheduleAgendaCard.typeBackground(context, type)
+            : _palette.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.button),
           side: BorderSide(
-            color: selected ? foreground : AppColors.border,
+            color: selected ? foreground : _palette.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -1404,7 +1408,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                       textAlign: TextAlign.center,
                       style: _text(
                         14,
-                        color: selected ? foreground : AppColors.gray,
+                        color: selected ? foreground : _palette.gray,
                         weight: FontWeight.w700,
                       ),
                     ),
@@ -1540,9 +1544,9 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
           key: const ValueKey('agenda-conflict-server'),
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
-            color: AppColors.background,
+            color: _palette.background,
             borderRadius: BorderRadius.circular(AppRadius.button),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: _palette.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1560,13 +1564,13 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                       '${ScheduleFormat.timeWib(server.scheduledAt)} WIB',
                   server.locationOrLink,
                 ].join(' · '),
-                style: _text(12, color: AppColors.gray),
+                style: _text(12, color: _palette.gray),
               ),
               if (server.notes.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
                   'Catatan: ${server.notes}',
-                  style: _text(12, color: AppColors.gray),
+                  style: _text(12, color: _palette.gray),
                 ),
               ],
             ],
@@ -1581,11 +1585,11 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                 onPressed: _useServerVersion,
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(44, 44),
-                  foregroundColor: AppColors.primaryDark,
-                  side: const BorderSide(color: AppColors.border),
+                  foregroundColor: _palette.primaryDark,
+                  side: BorderSide(color: _palette.border),
                   shape: shape,
                 ),
-                child: _actionLabel('Muat versi server', AppColors.primaryDark),
+                child: _actionLabel('Muat versi server', _palette.primaryDark),
               ),
             ),
             const SizedBox(width: AppSpacing.xs),
@@ -1595,11 +1599,11 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                 onPressed: _keepDraft,
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(44, 44),
-                  foregroundColor: AppColors.navy,
-                  side: const BorderSide(color: AppColors.border),
+                  foregroundColor: _palette.navy,
+                  side: BorderSide(color: _palette.border),
                   shape: shape,
                 ),
-                child: _actionLabel('Pakai draft saya', AppColors.navy),
+                child: _actionLabel('Pakai draft saya', _palette.navy),
               ),
             ),
           ],
@@ -1619,12 +1623,12 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         : const Icon(Icons.refresh, size: 18),
     label: Text(
       _reloading ? 'Memuat ulang…' : 'Muat ulang',
-      style: _text(14, color: AppColors.primaryDark, weight: FontWeight.w700),
+      style: _text(14, color: _palette.primaryDark, weight: FontWeight.w700),
     ),
     style: OutlinedButton.styleFrom(
       minimumSize: const Size(44, 44),
-      foregroundColor: AppColors.primaryDark,
-      side: const BorderSide(color: AppColors.border),
+      foregroundColor: _palette.primaryDark,
+      side: BorderSide(color: _palette.border),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.button),
       ),
@@ -1635,7 +1639,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
     // A confirmed write is good news that is only waiting for a read.
     final info = _confirmedId != null;
     final foreground = info
-        ? AppColors.primaryDark
+        ? _palette.primaryDark
         : RecruitmentStatus.rejected.foreground;
     return Semantics(
       liveRegion: true,
@@ -1650,7 +1654,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
         padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
           color: info
-              ? AppColors.primaryLight
+              ? _palette.primaryLight
               : RecruitmentStatus.rejected.background,
           borderRadius: BorderRadius.circular(AppRadius.button),
         ),
@@ -1706,13 +1710,13 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(44, 48),
               padding: padding,
-              foregroundColor: AppColors.navy,
-              side: const BorderSide(color: AppColors.border),
+              foregroundColor: _palette.navy,
+              side: BorderSide(color: _palette.border),
               shape: shape,
             ),
             child: _actionLabel(
               _confirmedId != null ? 'Tutup' : 'Batal',
-              AppColors.navy,
+              _palette.navy,
             ),
           ),
         ),
@@ -1743,23 +1747,23 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size(44, 48),
                 padding: padding,
-                backgroundColor: AppColors.primary,
+                backgroundColor: _palette.primary,
                 shape: shape,
               ),
               child: _saving
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SizedBox.square(
+                        SizedBox.square(
                           dimension: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppColors.gray,
+                            color: _palette.gray,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Flexible(
-                          child: _actionLabel('Menyimpan…', AppColors.gray),
+                          child: _actionLabel('Menyimpan…', _palette.gray),
                         ),
                       ],
                     )
@@ -1771,7 +1775,7 @@ class _AddAgendaSheetState extends State<AddAgendaSheet> {
                           : _pending != null
                           ? 'Kirim ulang'
                           : 'Simpan Agenda',
-                      AppColors.white,
+                      _palette.onPrimary,
                     ),
             ),
           ),

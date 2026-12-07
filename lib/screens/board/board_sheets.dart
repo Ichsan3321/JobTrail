@@ -44,7 +44,7 @@ class _FilterSheetState extends State<_FilterSheet> {
           children: [
             Text(
               'Urutkan berdasarkan',
-              style: _jakarta(13, FontWeight.w700, AppColors.navy),
+              style: _jakarta(13, FontWeight.w700, AppPalette.of(context).navy),
             ),
             for (final option in BoardSort.values) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -62,13 +62,17 @@ class _FilterSheetState extends State<_FilterSheet> {
           children: [
             Text(
               'Sumber lowongan',
-              style: _jakarta(13, FontWeight.w700, AppColors.navy),
+              style: _jakarta(13, FontWeight.w700, AppPalette.of(context).navy),
             ),
             const SizedBox(height: 10),
             if (widget.sources.isEmpty)
               Text(
                 'Belum ada sumber lowongan tercatat.',
-                style: _jakarta(12, FontWeight.w400, AppColors.gray),
+                style: _jakarta(
+                  12,
+                  FontWeight.w400,
+                  AppPalette.of(context).gray,
+                ),
               )
             else
               Wrap(
@@ -135,11 +139,15 @@ class _SortOption extends StatelessWidget {
     selected: selected,
     inMutuallyExclusiveGroup: true,
     child: Material(
-      color: selected ? AppColors.primaryLight : AppColors.white,
+      color: selected
+          ? AppPalette.of(context).primaryLight
+          : AppPalette.of(context).white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.button),
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
+          color: selected
+              ? AppPalette.of(context).primary
+              : AppPalette.of(context).border,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -154,14 +162,20 @@ class _SortOption extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: _jakarta(14, FontWeight.w600, AppColors.navy),
+                  style: _jakarta(
+                    14,
+                    FontWeight.w600,
+                    AppPalette.of(context).navy,
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
                 size: 20,
-                color: selected ? AppColors.primary : AppColors.border,
+                color: selected
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).border,
               ),
             ],
           ),
@@ -186,10 +200,14 @@ class _SourceChip extends StatelessWidget {
     selected: selected,
     button: true,
     child: Material(
-      color: selected ? AppColors.primaryLight : AppColors.white,
+      color: selected
+          ? AppPalette.of(context).primaryLight
+          : AppPalette.of(context).white,
       shape: StadiumBorder(
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
+          color: selected
+              ? AppPalette.of(context).primary
+              : AppPalette.of(context).border,
         ),
       ),
       child: InkWell(
@@ -203,7 +221,9 @@ class _SourceChip extends StatelessWidget {
             style: _jakarta(
               13,
               FontWeight.w600,
-              selected ? AppColors.primaryDark : AppColors.navy,
+              selected
+                  ? AppPalette.of(context).primaryDark
+                  : AppPalette.of(context).navy,
             ),
           ),
         ),
@@ -471,9 +491,9 @@ class _PreviewSheetState extends State<_PreviewSheet> {
             Text(
               app.company,
               key: const ValueKey('board-preview-company'),
-              style: AppTypography.section,
+              style: AppPalette.of(context).typography.section,
             ),
-            Text(app.position, style: AppTypography.body),
+            Text(app.position, style: AppPalette.of(context).typography.body),
           ],
         ),
         footer: Row(
@@ -502,7 +522,7 @@ class _PreviewSheetState extends State<_PreviewSheet> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: AppPalette.of(context).background,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
@@ -541,7 +561,8 @@ class _PreviewSheetState extends State<_PreviewSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: RecruitmentStatus.interview.background,
+                color: AppPalette.of(context)
+                    .statusContainer(RecruitmentStatus.interview),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -549,7 +570,8 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                   Icon(
                     Icons.calendar_today_outlined,
                     size: 20,
-                    color: RecruitmentStatus.interview.foreground,
+                    color: AppPalette.of(context)
+                        .statusInk(RecruitmentStatus.interview),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -561,13 +583,18 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                           style: _jakarta(
                             11,
                             FontWeight.w700,
-                            RecruitmentStatus.interview.foreground,
+                            AppPalette.of(context)
+                                .statusInk(RecruitmentStatus.interview),
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _formatAgenda(agenda),
-                          style: _jakarta(13, FontWeight.w700, AppColors.navy),
+                          style: _jakarta(
+                            13,
+                            FontWeight.w700,
+                            AppPalette.of(context).navy,
+                          ),
                         ),
                       ],
                     ),
@@ -580,12 +607,20 @@ class _PreviewSheetState extends State<_PreviewSheet> {
             children: [
               Text(
                 'Catatan',
-                style: _jakarta(13, FontWeight.w700, AppColors.navy),
+                style: _jakarta(
+                  13,
+                  FontWeight.w700,
+                  AppPalette.of(context).navy,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 app.notes.trim().isEmpty ? 'Belum ada catatan.' : app.notes,
-                style: _jakarta(13, FontWeight.w400, AppColors.gray),
+                style: _jakarta(
+                  13,
+                  FontWeight.w400,
+                  AppPalette.of(context).gray,
+                ),
               ),
             ],
           ),
@@ -598,7 +633,7 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                 style: _jakarta(
                   12,
                   FontWeight.w600,
-                  RecruitmentStatus.rejected.foreground,
+                  AppPalette.of(context).statusInk(RecruitmentStatus.rejected),
                 ),
               ),
             ),
@@ -611,7 +646,11 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                     child: Text(
                       notice.text,
                       key: const ValueKey('board-preview-notice'),
-                      style: _jakarta(12, FontWeight.w600, AppColors.gray),
+                      style: _jakarta(
+                        12,
+                        FontWeight.w600,
+                        AppPalette.of(context).gray,
+                      ),
                     ),
                   ),
                 ),
@@ -644,14 +683,19 @@ class _InfoItem extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: _jakarta(11, FontWeight.w400, AppColors.gray)),
+        Text(
+          label,
+          style: _jakarta(11, FontWeight.w400, AppPalette.of(context).gray),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           style: _jakarta(
             13,
             FontWeight.w700,
-            accent ? AppColors.primaryDark : AppColors.navy,
+            accent
+                ? AppPalette.of(context).primaryDark
+                : AppPalette.of(context).navy,
           ),
         ),
       ],
@@ -702,7 +746,8 @@ class _PreviewLayout extends StatelessWidget {
         children: [
           Text(
             'Pratinjau Lamaran',
-            style: AppTypography.label.copyWith(color: AppColors.gray),
+            style: AppPalette.of(context).typography.label
+                .copyWith(color: AppPalette.of(context).gray),
           ),
           const SizedBox(height: AppSpacing.md),
           contents,
@@ -760,30 +805,34 @@ class _NoMatch extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: AppColors.border, width: 1.5),
+      border: Border.all(color: AppPalette.of(context).border, width: 1.5),
     ),
     child: Column(
       children: [
         Container(
           width: 48,
           height: 48,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryLight,
+          decoration: BoxDecoration(
+            color: AppPalette.of(context).primaryLight,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.search, size: 22, color: AppColors.primary),
+          child: Icon(
+            Icons.search,
+            size: 22,
+            color: AppPalette.of(context).primary,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'Tidak ada lamaran yang cocok',
           textAlign: TextAlign.center,
-          style: _jakarta(15, FontWeight.w800, AppColors.navy),
+          style: _jakarta(15, FontWeight.w800, AppPalette.of(context).navy),
         ),
         const SizedBox(height: 4),
         Text(
           'Coba kata kunci lain atau ubah filter status.',
           textAlign: TextAlign.center,
-          style: _jakarta(12, FontWeight.w400, AppColors.gray),
+          style: _jakarta(12, FontWeight.w400, AppPalette.of(context).gray),
         ),
         const SizedBox(height: AppSpacing.md),
         IntrinsicWidth(

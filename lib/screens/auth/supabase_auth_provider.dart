@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as sdk;
 
+import '../../data/document_pdf_transport.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/supabase_jobtrail_repository.dart';
 import 'auth_callback_url_stub.dart'
@@ -85,37 +87,52 @@ class SupabaseAuthProvider implements GoogleOAuthProvider {
       return _busy || current == null || current.isExpired ? null : current;
     }
 
+    Future<Object?> rpc(String name, Map<String, Object?> params) async {
+      final session = activeSession();
+      if (session == null) {
+        throw const RepositoryFailure(RepositoryIssue.authentication);
+      }
+      // The SDK may consult a newer global session when sending. An explicit
+      // request header pins the credential captured for this owner and session.
+      try {
+        return await _client
+            .rpc<Object?>(name, params: params)
+            .setHeader('Authorization', 'Bearer ${session.accessToken}')
+            .retry(enabled: false, requestTimeout: const Duration(seconds: 15))
+            .abortSignal(abort.future);
+      } on sdk.PostgrestException catch (error) {
+        if (!abort.isCompleted &&
+            activeSession()?.accessToken == session.accessToken &&
+            const {'PGRST301', 'PGRST303', '401'}.contains(error.code)) {
+          _emit(
+            AuthSession.error(
+              AuthIssue.expired,
+              retryIdentity: _identity(session),
+            ),
+          );
+        }
+        rethrow;
+      }
+    }
+
+    final pdfOrigin = WorkerDocumentPdfTransport.sandboxOrigin(
+      _configuration.project,
+    );
+    if (pdfOrigin != null) {
+      return SupabaseDocumentPdfRepository(
+        rpc,
+        isActive: () => activeSession() != null,
+        isSameSession: () => ownedSession() != null,
+        onDispose: abort.complete,
+        transport: WorkerDocumentPdfTransport(
+          pdfOrigin,
+          accessToken: () => activeSession()?.accessToken,
+          client: http.Client(),
+        ),
+      );
+    }
     return SupabaseJobTrailRepository(
-      (name, params) async {
-        final session = activeSession();
-        if (session == null) {
-          throw const RepositoryFailure(RepositoryIssue.authentication);
-        }
-        // The SDK may consult a newer global session when sending. An explicit
-        // request header pins the credential captured for this owner and session.
-        try {
-          return await _client
-              .rpc<Object?>(name, params: params)
-              .setHeader('Authorization', 'Bearer ${session.accessToken}')
-              .retry(
-                enabled: false,
-                requestTimeout: const Duration(seconds: 15),
-              )
-              .abortSignal(abort.future);
-        } on sdk.PostgrestException catch (error) {
-          if (!abort.isCompleted &&
-              activeSession()?.accessToken == session.accessToken &&
-              const {'PGRST301', 'PGRST303', '401'}.contains(error.code)) {
-            _emit(
-              AuthSession.error(
-                AuthIssue.expired,
-                retryIdentity: _identity(session),
-              ),
-            );
-          }
-          rethrow;
-        }
-      },
+      rpc,
       isActive: () => activeSession() != null,
       isSameSession: () => ownedSession() != null,
       onDispose: abort.complete,

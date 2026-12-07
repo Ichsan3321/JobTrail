@@ -142,6 +142,32 @@ abstract interface class DocumentBinaryRepository
   });
 }
 
+/// The cloud capability can reconcile the exact operation without writing.
+abstract interface class RecoverableDocumentPdfRepository
+    implements DocumentBinaryRepository {
+  PendingPdfOperation? get pendingPdfOperation;
+  Future<PdfOperationCheck> checkPdfOperation(String operationId);
+  Future<DocumentReceipt> resumePdfOperation(String operationId);
+}
+
+class PdfOperationUncertain extends RepositoryFailure {
+  const PdfOperationUncertain(this.operationId, super.issue)
+    : super(writeOutcomeUnknown: true);
+
+  final String operationId;
+}
+
+/// A server check can confirm a receipt, authorize an exact operation retry, or
+/// report further checking is needed. Terminal server failures throw.
+typedef PdfOperationCheck = ({DocumentReceipt? receipt, bool canResume});
+
+typedef PendingPdfOperation = ({
+  String operationId,
+  String? targetDocumentId,
+  AppDocument draft,
+  PdfSelection selection,
+});
+
 typedef DocumentFile = ({
   String documentId,
   String generation,

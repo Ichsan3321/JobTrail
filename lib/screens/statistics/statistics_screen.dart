@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/activity_streak.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_layout.dart';
 import '../../core/theme/app_motion.dart';
 import '../../data/jobtrail_repository.dart';
@@ -15,7 +16,6 @@ import '../../data/jobtrail_store.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/status_chip.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Period enum & safe month subtraction
@@ -167,10 +167,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 const SizedBox(height: 4),
                 Semantics(
                   header: true,
-                  child: const Text(
+                  child: Text(
                     'Statistik',
                     key: ValueKey('S07'),
-                    style: AppTypography.heading,
+                    style: AppPalette.of(context).typography.heading,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -276,19 +276,20 @@ class _PeriodFilter extends StatelessWidget {
                 child: Material(
                   borderRadius: BorderRadius.circular(AppRadius.button),
                   color: period == selected
-                      ? AppColors.primaryDark
-                      : AppColors.white,
+                      ? AppPalette.of(context).primary
+                      : AppPalette.of(context).surface,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(AppRadius.button),
                     onTap: () => onSelected(period),
-                    focusColor: AppColors.navy.withValues(alpha: .22),
+                    focusColor: AppPalette.of(context).navy
+                        .withValues(alpha: .22),
                     child: Ink(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadius.button),
                         border: Border.all(
                           color: period == selected
-                              ? AppColors.primaryDark
-                              : AppColors.border,
+                              ? AppPalette.of(context).primaryDark
+                              : AppPalette.of(context).border,
                         ),
                       ),
                       child: ConstrainedBox(
@@ -299,10 +300,10 @@ class _PeriodFilter extends StatelessWidget {
                             child: Text(
                               period.label,
                               textAlign: TextAlign.center,
-                              style: AppTypography.label.copyWith(
+                              style: AppPalette.of(context).typography.label.copyWith(
                                 color: period == selected
-                                    ? AppColors.white
-                                    : AppColors.navy,
+                                    ? AppPalette.of(context).onPrimary
+                                    : AppPalette.of(context).textPrimary,
                               ),
                             ),
                           ),
@@ -329,18 +330,16 @@ class _StatisticsPanel extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(AppSpacing.sm),
     decoration: BoxDecoration(
-      color: AppColors.primaryDark,
+      color: AppPalette.of(context).surface,
+      border: Border.all(color: AppPalette.of(context).outlineVariant),
       borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: child,
   );
 }
 
-const _panelLabel = TextStyle(
-  fontSize: 12,
-  fontFamily: AppTypography.bodyFamily,
-  color: AppColors.white,
-);
+TextStyle _panelLabel(BuildContext context) =>
+    AppPalette.of(context).typography.caption;
 
 class _SummaryRow extends StatelessWidget {
   const _SummaryRow({
@@ -360,12 +359,7 @@ class _SummaryRow extends StatelessWidget {
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(12);
           final metrics = [
-            _SummaryMetric(
-              label: 'Total Lamaran',
-              value: total,
-              id: 'total',
-              main: true,
-            ),
+            _SummaryMetric(label: 'Total Lamaran', value: total, id: 'total'),
             _SummaryMetric(
               label: 'Interview saat ini',
               value: distribution[RecruitmentStatus.interview] ?? 0,
@@ -393,7 +387,7 @@ class _SummaryRow extends StatelessWidget {
       ),
       Divider(
         height: AppSpacing.lg,
-        color: AppColors.white.withValues(alpha: .64),
+        color: AppPalette.of(context).outlineVariant,
       ),
       trend,
     ],
@@ -405,33 +399,29 @@ class _SummaryMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.id,
-    this.main = false,
   });
 
   final String label;
   final int value;
   final String id;
-  final bool main;
 
   @override
   Widget build(BuildContext context) {
     final number = Text(
       '$value',
       key: ValueKey('statistics-value-$id'),
-      style: AppTypography.heading.copyWith(
-        fontSize: main ? 36 : 22,
-        color: AppColors.white,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+      style: AppPalette.of(context).typography.metric
+          .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
     return Padding(
       key: ValueKey('statistics-summary-$id'),
       padding: const EdgeInsets.only(right: 4, bottom: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: main
-            ? [Text(label, style: _panelLabel), number]
-            : [number, Text(label, style: _panelLabel)],
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          number,
+          Text(label, style: _panelLabel(context), textAlign: TextAlign.center),
+        ],
       ),
     );
   }
@@ -446,9 +436,9 @@ class _DataCard extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(AppSpacing.sm),
     decoration: BoxDecoration(
-      color: AppColors.white,
+      color: AppPalette.of(context).white,
       borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: AppPalette.of(context).border),
     ),
     child: child,
   );
@@ -476,11 +466,11 @@ class _DistributionCardState extends State<_DistributionCard> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Distribusi tahapan', style: AppTypography.section),
+        Text('Distribusi tahapan', style: AppPalette.of(context).typography.section),
         const SizedBox(height: 4),
         Text(
           'Status saat ini · ${widget.total} lamaran',
-          style: AppTypography.caption,
+          style: AppPalette.of(context).typography.caption,
         ),
         for (final status in RecruitmentStatus.values) ...[
           _DistributionRow(
@@ -493,12 +483,12 @@ class _DistributionCardState extends State<_DistributionCard> {
             records: widget.apps.where((app) => app.status == status).toList(),
           ),
           if (status != RecruitmentStatus.rejected)
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: AppPalette.of(context).border),
         ],
         const SizedBox(height: AppSpacing.xs),
-        const Text(
+        Text(
           'Persentase dibulatkan per status.',
-          style: AppTypography.caption,
+          style: AppPalette.of(context).typography.caption,
         ),
       ],
     ),
@@ -538,7 +528,7 @@ class _DistributionRow extends StatelessWidget {
               key: ValueKey('statistics-status-${status.name}'),
               onTap: count > 0 ? onTap : null,
               borderRadius: BorderRadius.circular(AppRadius.button),
-              focusColor: AppColors.primaryLight,
+              focusColor: AppPalette.of(context).primaryLight,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
                 child: LayoutBuilder(
@@ -552,7 +542,7 @@ class _DistributionRow extends StatelessWidget {
                           width: 7,
                           height: 7,
                           decoration: BoxDecoration(
-                            color: status.foreground,
+                            color: AppPalette.of(context).statusInk(status),
                             shape: status == RecruitmentStatus.test
                                 ? BoxShape.rectangle
                                 : BoxShape.circle,
@@ -562,9 +552,8 @@ class _DistributionRow extends StatelessWidget {
                         Expanded(
                           child: Text(
                             status.label,
-                            style: AppTypography.label.copyWith(
-                              color: AppColors.navy,
-                            ),
+                            style: AppPalette.of(context).typography.label
+                                .copyWith(color: AppPalette.of(context).navy),
                           ),
                         ),
                         if (showBar) ...[
@@ -584,17 +573,25 @@ class _DistributionRow extends StatelessWidget {
                                   ),
                                   value: fraction,
                                   minHeight: 6,
-                                  color: status.foreground,
-                                  backgroundColor: status.background,
+                                  color: AppPalette.of(context)
+                                      .statusInk(status),
+                                  backgroundColor: AppPalette.of(context)
+                                      .statusContainer(status),
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(width: AppSpacing.sm),
                         ],
-                        Text('$count', style: AppTypography.strong),
+                        Text(
+                          '$count',
+                          style: AppPalette.of(context).typography.strong,
+                        ),
                         const SizedBox(width: AppSpacing.xs),
-                        Text(percent, style: AppTypography.caption),
+                        Text(
+                          percent,
+                          style: AppPalette.of(context).typography.caption,
+                        ),
                         const SizedBox(width: 4),
                         if (count > 0)
                           Icon(
@@ -602,7 +599,7 @@ class _DistributionRow extends StatelessWidget {
                                 ? Icons.keyboard_arrow_up
                                 : Icons.keyboard_arrow_down,
                             size: 16,
-                            color: AppColors.primaryDark,
+                            color: AppPalette.of(context).primaryDark,
                           )
                         else
                           const SizedBox(width: 16),
@@ -621,7 +618,7 @@ class _DistributionRow extends StatelessWidget {
           child: active
               ? DecoratedBox(
                   decoration: BoxDecoration(
-                    color: status.background,
+                    color: AppPalette.of(context).statusContainer(status),
                     borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
                   child: Padding(
@@ -635,8 +632,14 @@ class _DistributionRow extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(app.company, style: AppTypography.caption),
-                                Text(app.position, style: AppTypography.strong),
+                                Text(
+                                  app.company,
+                                  style: AppPalette.of(context).typography.caption,
+                                ),
+                                Text(
+                                  app.position,
+                                  style: AppPalette.of(context).typography.strong,
+                                ),
                               ],
                             ),
                           ),
@@ -681,51 +684,59 @@ class _AchievementMetrics extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Metrik pencapaian', style: AppTypography.section),
+          Text('Metrik pencapaian', style: AppPalette.of(context).typography.section),
           const SizedBox(height: AppSpacing.xs),
           if (apps.isNotEmpty) ...[
             Text(
               'Periode terpilih',
-              style: AppTypography.label.copyWith(color: AppColors.primaryDark),
+              style: AppPalette.of(context).typography.label
+                  .copyWith(color: AppPalette.of(context).primaryDark),
             ),
-            const Text(
+            Text(
               'Interview Conversion (tercatat)',
-              style: AppTypography.strong,
+              style: AppPalette.of(context).typography.strong,
             ),
             Text(
               '${(interviewed / apps.length * 100).toStringAsFixed(0)}%',
-              style: AppTypography.section,
+              style: AppPalette.of(context).typography.section,
             ),
             Text(
               '$interviewed dari ${apps.length} lamaran memiliki riwayat interview tercatat',
-              style: AppTypography.caption,
+              style: AppPalette.of(context).typography.caption,
             ),
-            const Text(
+            Text(
               'Riwayat yang belum tercatat dapat membuat angka sebenarnya lebih tinggi.',
-              style: AppTypography.caption,
+              style: AppPalette.of(context).typography.caption,
             ),
-            const Divider(height: AppSpacing.lg, color: AppColors.border),
+            Divider(
+              height: AppSpacing.lg,
+              color: AppPalette.of(context).border,
+            ),
           ],
           Text(
             'Seluruh akun',
-            style: AppTypography.label.copyWith(color: AppColors.primaryDark),
+            style: AppPalette.of(context).typography.label
+                .copyWith(color: AppPalette.of(context).primaryDark),
           ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: AppSpacing.xs,
             children: [
-              Text('$achieved dari $target', style: AppTypography.section),
+              Text(
+                '$achieved dari $target',
+                style: AppPalette.of(context).typography.section,
+              ),
               Text(
                 '${(progress * 100).toStringAsFixed(0)}%',
-                style: AppTypography.label,
+                style: AppPalette.of(context).typography.label,
               ),
             ],
           ),
           Text(
             'Target Minggu Ini · ${ScheduleFormat.shortDayMonth(store.weeklyGoal.weekStart)}'
             '–${ScheduleFormat.shortDayMonth(end)}',
-            style: AppTypography.caption,
+            style: AppPalette.of(context).typography.caption,
           ),
           const SizedBox(height: AppSpacing.xs),
           ClipRRect(
@@ -733,39 +744,45 @@ class _AchievementMetrics extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
-              color: AppColors.mint,
-              backgroundColor: AppColors.primaryLight,
+              color: AppPalette.of(context).mint,
+              backgroundColor: AppPalette.of(context).primaryLight,
               semanticsLabel: 'Target minggu ini',
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          const Text('Streak Mingguan', style: AppTypography.label),
+          Text('Streak Mingguan', style: AppPalette.of(context).typography.label),
           Text(
             '${streak.consecutiveWeeks} minggu berturut-turut',
-            style: AppTypography.strong,
+            style: AppPalette.of(context).typography.strong,
           ),
           Text(
             streak.hasActivity
                 ? 'Satu lamaran tercatat membuat minggu aktif. Dihitung dari seluruh riwayat akun.'
                 : 'Belum ada aktivitas lamaran tercatat.',
-            style: AppTypography.caption,
+            style: AppPalette.of(context).typography.caption,
           ),
           const SizedBox(height: AppSpacing.sm),
           DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.peachTint,
+              color: AppPalette.of(context).peachTint,
               borderRadius: BorderRadius.circular(AppRadius.button),
             ),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(AppSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Response Rate', style: AppTypography.label),
-                  Text('Belum tersedia', style: AppTypography.strong),
+                  Text(
+                    'Response Rate',
+                    style: AppPalette.of(context).typography.label,
+                  ),
+                  Text(
+                    'Belum tersedia',
+                    style: AppPalette.of(context).typography.strong,
+                  ),
                   Text(
                     'JobTrail belum memiliki data untuk menghitung tingkat respons.',
-                    style: AppTypography.caption,
+                    style: AppPalette.of(context).typography.caption,
                   ),
                 ],
               ),
@@ -784,9 +801,9 @@ class _WeeklyChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (buckets.isEmpty) {
-      return const Text(
+      return Text(
         'Belum ada data tren pada periode ini.',
-        style: _panelLabel,
+        style: _panelLabel(context),
       );
     }
     final maxCount = buckets.values.fold<int>(0, math.max);
@@ -804,9 +821,9 @@ class _WeeklyChart extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: const Text('Lamaran per Minggu', style: _panelLabel),
+              child: Text('Lamaran per Minggu', style: _panelLabel(context)),
             ),
-            const Text('Mulai Senin', style: _panelLabel),
+            Text('Mulai Senin', style: _panelLabel(context)),
           ],
         ),
         const SizedBox(height: 4),
@@ -830,7 +847,7 @@ class _WeeklyChart extends StatelessWidget {
                         left: 0,
                         child: Text(
                           '$tick',
-                          style: _panelLabel.copyWith(fontSize: 11),
+                          style: _panelLabel(context).copyWith(fontSize: 11),
                         ),
                       ),
                   ],
@@ -904,7 +921,7 @@ class _WeekBar extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
-                  color: AppColors.white.withValues(alpha: .72),
+                  color: AppPalette.of(context).outlineVariant,
                 ),
               ),
             ),
@@ -912,14 +929,14 @@ class _WeekBar extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('$count', style: _panelLabel),
+                Text('$count', style: _panelLabel(context)),
                 if (count > 0)
                   Container(
                     key: ValueKey('statistics-week-${week.toIso8601String()}'),
                     width: 24,
                     height: height,
-                    decoration: const BoxDecoration(
-                      color: AppColors.mint,
+                    decoration: BoxDecoration(
+                      color: AppPalette.of(context).mint,
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(AppRadius.line),
                       ),
@@ -930,7 +947,11 @@ class _WeekBar extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(date, style: _panelLabel, textAlign: TextAlign.center),
+            child: Text(
+              date,
+              style: _panelLabel(context),
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
+import '../core/theme/app_palette.dart';
 import '../core/theme/app_motion.dart';
 import 'app_skeleton.dart';
 
@@ -34,28 +35,28 @@ class AppFeedback extends StatelessWidget {
   Widget build(BuildContext context) {
     final (surface, ink, icon) = switch (kind) {
       AppFeedbackKind.success => (
-        const Color(0xFFD1FAE5),
-        const Color(0xFF047857),
+        AppPalette.of(context).successContainer,
+        AppPalette.of(context).success,
         Icons.check_circle_outline,
       ),
       AppFeedbackKind.error => (
-        AppColors.errorTint,
-        AppColors.error,
+        AppPalette.of(context).errorTint,
+        AppPalette.of(context).onErrorContainer,
         Icons.error_outline,
       ),
       AppFeedbackKind.conflict || AppFeedbackKind.uncertainWrite => (
-        AppColors.peachTint,
-        AppColors.navy,
+        AppPalette.of(context).peachTint,
+        AppPalette.of(context).warning,
         Icons.info_outline,
       ),
       AppFeedbackKind.info || AppFeedbackKind.confirmedReceipt => (
-        AppColors.primaryLight,
-        AppColors.primaryDark,
+        AppPalette.of(context).informationContainer,
+        AppPalette.of(context).information,
         Icons.info_outline,
       ),
       AppFeedbackKind.empty => (
-        AppColors.surfaceLow,
-        AppColors.navy,
+        AppPalette.of(context).surfaceLow,
+        AppPalette.of(context).navy,
         Icons.inbox_outlined,
       ),
     };
@@ -82,12 +83,16 @@ class AppFeedback extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: AppTypography.strong.copyWith(color: ink),
+                          style: AppPalette.of(context).typography.strong
+                              .copyWith(color: ink),
                         ),
                         if (detail case final message?)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: Text(message, style: AppTypography.body),
+                            child: Text(
+                              message,
+                              style: AppPalette.of(context).typography.body,
+                            ),
                           ),
                       ],
                     ),
@@ -163,7 +168,10 @@ class AppSnapshotRegion extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: Semantics(
               liveRegion: true,
-              child: const Text('Memuat ulang', style: AppTypography.caption),
+              child: Text(
+                'Memuat ulang',
+                style: AppPalette.of(context).typography.caption,
+              ),
             ),
           ),
         content,

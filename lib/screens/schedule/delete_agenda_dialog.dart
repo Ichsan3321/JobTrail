@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_palette.dart';
+
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_layout.dart';
@@ -43,17 +45,6 @@ Future<bool> showDeleteAgendaDialog(
       false;
 }
 
-TextStyle _text(
-  double size, {
-  Color color = AppColors.navy,
-  FontWeight weight = FontWeight.w400,
-}) => TextStyle(
-  fontFamily: AppTypography.bodyFamily,
-  fontSize: size,
-  color: color,
-  fontWeight: weight,
-);
-
 enum _Stage {
   /// Waiting for the user's confirmation (or a safe retry).
   confirm,
@@ -92,6 +83,19 @@ class DeleteAgendaDialog extends StatefulWidget {
 }
 
 class _DeleteAgendaDialogState extends State<DeleteAgendaDialog> {
+  AppPalette get _palette => AppPalette.of(context);
+
+  TextStyle _text(
+    double size, {
+    Color? color,
+    FontWeight weight = FontWeight.w400,
+  }) => TextStyle(
+    fontFamily: AppTypography.bodyFamily,
+    fontSize: size,
+    color: color ?? _palette.textPrimary,
+    fontWeight: weight,
+  );
+
   _Stage _stage = _Stage.confirm;
   String? _message;
   bool _deleting = false;
@@ -336,7 +340,7 @@ class _DeleteAgendaDialogState extends State<DeleteAgendaDialog> {
           Text(
             '${_describe(widget.agenda)} akan dihapus dari jadwal. '
             'Lamaran terkait tidak ikut terhapus.',
-            style: _text(14, color: AppColors.gray),
+            style: _text(14, color: _palette.gray),
           ),
           if (_message != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -398,7 +402,7 @@ class _DeleteAgendaDialogState extends State<DeleteAgendaDialog> {
   Widget _banner(String message) {
     final info = _stage == _Stage.confirmedStale;
     final foreground = info
-        ? AppColors.primaryDark
+        ? _palette.primaryDark
         : RecruitmentStatus.rejected.foreground;
     return Semantics(
       liveRegion: true,
@@ -407,7 +411,7 @@ class _DeleteAgendaDialogState extends State<DeleteAgendaDialog> {
         padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
           color: info
-              ? AppColors.primaryLight
+              ? _palette.primaryLight
               : RecruitmentStatus.rejected.background,
           borderRadius: BorderRadius.circular(AppRadius.button),
         ),

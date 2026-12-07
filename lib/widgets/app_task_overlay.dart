@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../core/constants/app_tokens.dart';
 import '../core/theme/app_layout.dart';
 import '../core/theme/app_motion.dart';
+import '../core/theme/app_palette.dart';
 import 'app_button.dart';
 
 enum AppTaskPlacement {
@@ -124,11 +125,12 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
   String get barrierLabel => label;
 
   @override
-  Color? get barrierColor => _critical
-      ? AppOverlay.criticalScrim
-      : placement == AppTaskPlacement.contextual && !initialSheet
-      ? null
-      : AppOverlay.taskScrim;
+  Color? get barrierColor {
+    if (placement == AppTaskPlacement.contextual && !initialSheet) return null;
+    final context = navigator?.context;
+    final palette = context == null ? AppPalette.light : AppPalette.of(context);
+    return _critical ? palette.criticalScrim : palette.scrim;
+  }
 
   @override
   Duration get transitionDuration => reducedMotion
@@ -192,7 +194,7 @@ class _AppTaskRoute<T> extends PopupRoute<T> {
         contextual: contextual,
         reducedMotion: AppMotion.reduce(context),
         child: Material(
-          color: AppColors.white,
+          color: AppPalette.of(context).surface,
           elevation: sheet ? 0 : AppOverlay.elevation,
           borderRadius: sheet
               ? BorderRadius.vertical(top: radius)
@@ -401,10 +403,10 @@ class _AppTaskLayoutState extends State<AppTaskLayout> {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Center(
                 child: Container(
-                  width: AppSpacing.xl,
+                  width: 36,
                   height: AppRadius.line,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: AppPalette.of(context).outline,
                     borderRadius: BorderRadius.circular(AppRadius.line),
                   ),
                 ),
@@ -423,7 +425,10 @@ class _AppTaskLayoutState extends State<AppTaskLayout> {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(widget.title, style: AppTypography.section),
+                  child: Text(
+                    widget.title,
+                    style: AppPalette.of(context).typography.section,
+                  ),
                 ),
               ),
               AppIconButton(
@@ -445,8 +450,10 @@ class _AppTaskLayoutState extends State<AppTaskLayout> {
         ),
         if (widget.footer case final footer?)
           DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: AppPalette.of(context).outlineVariant),
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -477,7 +484,7 @@ class AppContextMenu<T> extends StatelessWidget {
     constraints: const BoxConstraints(minWidth: 168, maxWidth: 280),
     position: PopupMenuPosition.under,
     requestFocus: true,
-    color: AppColors.white,
+    color: AppPalette.of(context).surface,
     elevation: AppOverlay.elevation,
     popUpAnimationStyle: AppMotion.reduce(context)
         ? AnimationStyle.noAnimation

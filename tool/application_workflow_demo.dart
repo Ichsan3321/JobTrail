@@ -9,6 +9,7 @@ import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/models/status_history.dart';
 
 import 'offline_document_repository.dart';
+import 'frozen_v2_fixture.dart';
 import 'auth_home_demo.dart' show OfflineAuth, demoSnapshot;
 
 /// A local entry point exercising the real routes with account-scoped fixtures.
@@ -17,6 +18,7 @@ Future<void> main() async {
   final query = Uri.base.queryParameters;
   final view = query['view'] ?? 'login';
   final longText = query['long'] == '1';
+  final useFrozenFixture = query['fixture'] == 'figma';
   final sampleFiles = <String, PdfSelection>{};
   for (final (id, name) in [
     ('doc-cv', 'cv-nara.pdf'),
@@ -34,10 +36,13 @@ Future<void> main() async {
   }
   final scenario = _WorkflowFixture(
     query['write'],
-    seed: demoSnapshot(empty: view == 'empty', longText: longText),
+    seed: useFrozenFixture && view != 'empty'
+        ? frozenV2Snapshot()
+        : demoSnapshot(empty: view == 'empty', longText: longText),
+    useFrozenFixture: useFrozenFixture,
     view: view,
     longText: longText,
-    sampleFiles: sampleFiles,
+    sampleFiles: useFrozenFixture ? const {} : sampleFiles,
     fileScenario: query['files'],
   );
   runApp(
@@ -60,6 +65,7 @@ class _WorkflowFixture {
     required this.view,
     required this.longText,
     required this.sampleFiles,
+    required this.useFrozenFixture,
     this.fileScenario,
   });
 
@@ -69,6 +75,7 @@ class _WorkflowFixture {
   final String? _firstWrite;
   final Map<String, PdfSelection> sampleFiles;
   final String? fileScenario;
+  final bool useFrozenFixture;
 
   OfflineDocumentRepository newRepository(String userId) {
     final alternate = userId != 'offline-nara';
@@ -218,7 +225,7 @@ class _WorkflowFixture {
             },
             documents: [
               if (!alternate) ...seed.documents,
-              if (!alternate && view != 'empty')
+              if (!alternate && view != 'empty' && !useFrozenFixture)
                 AppDocument(
                   id: 'doc-legacy',
                   title: 'CV awal magang',

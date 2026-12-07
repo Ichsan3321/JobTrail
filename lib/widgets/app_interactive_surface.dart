@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
+import '../core/theme/app_palette.dart';
 import '../core/theme/app_motion.dart';
 
 /// Selection stays visible underneath the independent keyboard focus outline.
@@ -72,12 +73,14 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
                 decoration: BoxDecoration(
                   borderRadius: radius,
                   color: pressed
-                      ? AppColors.surfaceHigh
+                      ? AppPalette.of(context).surfaceHigh
                       : highlighted
-                      ? AppColors.primaryLight
-                      : AppColors.white,
+                      ? AppPalette.of(context).primaryLight
+                      : AppPalette.of(context).white,
                   border: Border.all(
-                    color: focused ? AppColors.primaryDark : AppColors.border,
+                    color: focused
+                        ? AppPalette.of(context).primaryDark
+                        : AppPalette.of(context).border,
                     width: AppControl.focusWidth,
                     strokeAlign: BorderSide.strokeAlignInside,
                   ),
@@ -116,18 +119,22 @@ class AppSelectionControl extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (selected) ...[
-          const ExcludeSemantics(
-            child: Icon(Icons.check, size: 16, color: AppColors.primaryDark),
+          ExcludeSemantics(
+            child: Icon(
+              Icons.check,
+              size: 16,
+              color: AppPalette.of(context).primaryDark,
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
         Flexible(
           child: Text(
             label,
-            style: AppTypography.strong.copyWith(
+            style: AppPalette.of(context).typography.strong.copyWith(
               color: selected || onPressed == null
-                  ? AppColors.gray
-                  : AppColors.navy,
+                  ? AppPalette.of(context).gray
+                  : AppPalette.of(context).navy,
             ),
           ),
         ),

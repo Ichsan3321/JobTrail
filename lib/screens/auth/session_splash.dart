@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/theme/app_palette.dart';
 import 'auth_brand.dart';
 
 /// A session-resolution surface. The auth gate owns its lifetime.
@@ -10,50 +12,64 @@ class SessionSplash extends StatelessWidget {
   final String status;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const AuthBrand(size: 32, tagline: false),
-                const SizedBox(height: AppSpacing.sm),
-                const Divider(color: AppColors.primary, thickness: 1),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Langkah kariermu',
-                  style: AppTypography.heading.copyWith(fontSize: 36),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Lamaran dan jadwal seleksi dalam satu tempat.',
-                  style: AppTypography.caption,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                const ExcludeSemantics(
-                  child: Row(
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
+                  child: Column(
                     children: [
-                      Icon(Icons.circle, size: 8, color: AppColors.mintDark),
-                      SizedBox(width: AppSpacing.xs),
-                      Expanded(child: Divider(color: AppColors.primary)),
-                      SizedBox(width: AppSpacing.xs),
-                      Icon(Icons.circle, size: 8, color: AppColors.peach),
+                      const Spacer(flex: 4),
+                      const AuthBrand(
+                        size: 46,
+                        wordmarkSize: 30,
+                        tagline: false,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Catatan karier personal',
+                        textAlign: TextAlign.center,
+                        style: palette.typography.caption,
+                      ),
+                      const Spacer(flex: 5),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          status,
+                          textAlign: TextAlign.center,
+                          style: palette.typography.cardTitle,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      ExcludeSemantics(
+                        child: AppMotion.reduce(context)
+                            ? Icon(
+                                Icons.hourglass_empty,
+                                size: 24,
+                                color: palette.primary,
+                              )
+                            : SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: palette.primary,
+                                ),
+                              ),
+                      ),
                     ],
                   ),
                 ),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(status, style: AppTypography.caption),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

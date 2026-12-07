@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_motion.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_feedback.dart';
@@ -324,7 +325,8 @@ class _AuthScreenState extends State<AuthScreen> {
         ExcludeSemantics(
           child: Text(
             label,
-            style: AppTypography.body.copyWith(fontWeight: FontWeight.w600),
+            style: AppPalette.of(context).typography.body
+                .copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(height: 4),
@@ -391,7 +393,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   : password
                   ? (confirmation ? 'Ulangi password' : 'Minimal 8 karakter')
                   : 'Nama lengkap kamu',
-              hintStyle: AppTypography.body.copyWith(color: AppColors.gray),
+              hintStyle: AppPalette.of(context).typography.body
+                  .copyWith(color: AppPalette.of(context).gray),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.sm,
                 vertical: 14,
@@ -431,7 +434,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final register = _page == AuthPage.register;
     final login = _page == AuthPage.login;
     final title = switch (_page) {
-      AuthPage.login => 'Masuk ke JobTrail',
+      AuthPage.login => 'Setiap langkah karier, tercatat.',
       AuthPage.register => 'Buat akun',
       AuthPage.forgot => 'Lupa password?',
       AuthPage.verify => 'Cek email kamu',
@@ -440,7 +443,7 @@ class _AuthScreenState extends State<AuthScreen> {
       AuthPage.reset => 'Buat password baru',
     };
     final description = switch (_page) {
-      AuthPage.login => 'Lanjutkan perjalanan lamaranmu.',
+      AuthPage.login => 'Masuk untuk melanjutkan catatan lamaran dan jadwalmu.',
       AuthPage.register => 'Mulai mencatat lamaran kerja dan magangmu.',
       AuthPage.forgot => 'Masukkan email terdaftar untuk memulihkan akun.',
       AuthPage.verify => 'Buka tautan konfirmasi untuk mengaktifkan akun.',
@@ -463,7 +466,6 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Scaffold(
         body: AuthJourney(
           key: ValueKey(_page),
-          login: login,
           editorial: login || register,
           form: AutofillGroup(
             onDisposeAction: AutofillContextAction.cancel,
@@ -474,12 +476,16 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(title, style: AppTypography.heading),
+                    child: Text(
+                      title,
+                      style: AppPalette.of(context).typography.heading,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     description,
-                    style: AppTypography.body.copyWith(color: AppColors.gray),
+                    style: AppPalette.of(context).typography.body
+                        .copyWith(color: AppPalette.of(context).gray),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   if (_preview)
@@ -512,7 +518,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   if (_page == AuthPage.login)
                     Align(
-                      alignment: Alignment.center,
+                      alignment: AlignmentDirectional.centerEnd,
                       child: TextButton(
                         onPressed: _busy ? null : () => _go(AuthPage.forgot),
                         child: const Text('Lupa password?'),
@@ -533,26 +539,37 @@ class _AuthScreenState extends State<AuthScreen> {
                     loadingLabel: _submitting ? 'Memproses permintaan' : null,
                   ),
                   if (login || register) ...[
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
                       child: Row(
                         children: [
-                          Expanded(child: Divider(color: AppColors.border)),
+                          Expanded(
+                            child: Divider(
+                              color: AppPalette.of(context).border,
+                            ),
+                          ),
                           Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: AppSpacing.xs,
                             ),
-                            child: Text('atau', style: AppTypography.caption),
+                            child: Text(
+                              'atau',
+                              style: AppPalette.of(context).typography.caption,
+                            ),
                           ),
-                          Expanded(child: Divider(color: AppColors.border)),
+                          Expanded(
+                            child: Divider(
+                              color: AppPalette.of(context).border,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: AppControl.target,
-                        backgroundColor: AppColors.white,
-                        foregroundColor: AppColors.navy,
+                        backgroundColor: AppPalette.of(context).white,
+                        foregroundColor: AppPalette.of(context).navy,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.button),
                         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_layout.dart';
 import '../../core/theme/app_motion.dart';
 import '../../widgets/app_button.dart';
@@ -116,11 +117,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           _buildHeader(total),
           if (store.isConnected &&
               store.documents.any((document) => (document.revision ?? 0) <= 0))
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
                 'Edit dan hapus tidak tersedia untuk dokumen tanpa revisi server.',
-                style: TextStyle(fontSize: 11, color: AppColors.gray),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
             ),
           if (_unknownDeleteId != null)
@@ -156,7 +160,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ? 'Metadata akun dari server.'
                   : 'Metadata disimpan lokal. File PDF/DOCX belum diunggah.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: AppColors.gray),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).gray,
+              ),
             ),
           ),
         ],
@@ -276,7 +283,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             Text(
               '${store.documents.length} dokumen karier',
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.gray),
+                  ?.copyWith(color: AppPalette.of(context).gray),
             ),
           ],
         );
@@ -304,7 +311,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(16),
                             child: ColoredBox(
-                              color: AppColors.white,
+                              color: AppPalette.of(context).white,
                               child: !(_ownsActiveTab && selected != null)
                                   ? const DocumentPdfMessage(
                                       icon: Icons.description_outlined,
@@ -331,7 +338,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       AppMotion.pageRoute<void>(
         context,
         builder: (routeContext) => Scaffold(
-          backgroundColor: AppColors.white,
+          backgroundColor: AppPalette.of(context).white,
           body: SafeArea(
             child: ListenableBuilder(
               listenable: store,
@@ -404,13 +411,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 fontFamily: AppTypography.headingFamily,
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: AppColors.navy,
+                color: AppPalette.of(context).navy,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '$total berkas tersimpan untuk lamaran',
-              style: const TextStyle(fontSize: 11, color: AppColors.gray),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).gray,
+              ),
             ),
           ],
         ),
@@ -427,7 +437,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
+              backgroundColor: AppPalette.of(context).primary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -446,11 +456,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       controller: _searchController,
       onChanged: (value) => setState(() => _query = value),
       textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 12, color: AppColors.navy),
+      style: TextStyle(fontSize: 12, color: AppPalette.of(context).navy),
       decoration: InputDecoration(
         hintText: 'Cari CV, portofolio, versi...',
-        hintStyle: const TextStyle(fontSize: 12, color: AppColors.gray),
-        prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.gray),
+        hintStyle: TextStyle(fontSize: 12, color: AppPalette.of(context).gray),
+        prefixIcon: Icon(
+          Icons.search,
+          size: 18,
+          color: AppPalette.of(context).gray,
+        ),
         suffixIcon: _query.isEmpty
             ? null
             : IconButton(
@@ -463,18 +477,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
         filled: true,
-        fillColor: AppColors.white,
+        fillColor: AppPalette.of(context).white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: AppPalette.of(context).border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: AppPalette.of(context).border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary),
+          borderSide: BorderSide(color: AppPalette.of(context).primary),
         ),
       ),
     ),
@@ -507,9 +521,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget _buildStorageSummary(int total) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     decoration: BoxDecoration(
-      color: AppColors.primaryLight,
+      color: AppPalette.of(context).primaryLight,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: AppPalette.of(context).border),
     ),
     child: Row(
       children: [
@@ -517,13 +531,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: AppPalette.of(context).white,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.folder_open_outlined,
             size: 17,
-            color: AppColors.primary,
+            color: AppPalette.of(context).primary,
           ),
         ),
         const SizedBox(width: 10),
@@ -531,12 +545,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Penyimpanan Berkas',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: AppPalette.of(context).navy,
                 ),
               ),
               const SizedBox(height: 1),
@@ -544,7 +558,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 store.isConnected
                     ? '$total metadata dokumen akun'
                     : '$total metadata dokumen tersimpan lokal',
-                style: const TextStyle(fontSize: 11, color: AppColors.gray),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
             ],
           ),
@@ -552,15 +569,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: AppPalette.of(context).white,
             borderRadius: BorderRadius.circular(AppRadius.chip),
           ),
-          child: const Text(
+          child: Text(
             'PDF/DOCX',
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.w700,
-              color: AppColors.primaryDark,
+              color: AppPalette.of(context).primaryDark,
             ),
           ),
         ),
@@ -1026,10 +1043,14 @@ class _FilterChip extends StatelessWidget {
             heightFactor: 1,
             child: Ink(
               decoration: ShapeDecoration(
-                color: selected ? AppColors.primary : AppColors.white,
+                color: selected
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).white,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: selected ? AppColors.primary : AppColors.border,
+                    color: selected
+                        ? AppPalette.of(context).primary
+                        : AppPalette.of(context).border,
                   ),
                 ),
               ),
@@ -1043,7 +1064,9 @@ class _FilterChip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: selected ? AppColors.white : AppColors.gray,
+                    color: selected
+                        ? AppPalette.of(context).onPrimary
+                        : AppPalette.of(context).textSecondary,
                   ),
                 ),
               ),
@@ -1071,22 +1094,22 @@ class _DocumentCard extends StatelessWidget {
   final bool allowWrites;
   final bool allowEdits;
 
-  Color get _iconBackground => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primaryLight,
-    DocumentCategory.portfolio => AppColors.peachTint,
+  Color _iconBackground(AppPalette palette) => switch (document.category) {
+    DocumentCategory.cvResume => palette.primaryContainer,
+    DocumentCategory.portfolio => palette.warningContainer,
   };
 
-  Color get _iconColor => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primary,
-    DocumentCategory.portfolio => const Color(0xFFFF9A55),
+  Color _iconColor(AppPalette palette) => switch (document.category) {
+    DocumentCategory.cvResume => palette.onPrimaryContainer,
+    DocumentCategory.portfolio => palette.warning,
   };
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.white,
+    color: AppPalette.of(context).white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: AppPalette.of(context).border),
     ),
     child: InkWell(
       onTap: onTap,
@@ -1103,13 +1126,13 @@ class _DocumentCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: _iconBackground,
+                    color: _iconBackground(AppPalette.of(context)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     Icons.description_outlined,
                     size: 20,
-                    color: _iconColor,
+                    color: _iconColor(AppPalette.of(context)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1124,16 +1147,16 @@ class _DocumentCard extends StatelessWidget {
                           key: ValueKey('document-title-${document.id}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.navy,
+                            color: AppPalette.of(context).navy,
                           ),
                         ),
                         const SizedBox(height: 5),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
+                            color: AppPalette.of(context).surfaceContainer,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Padding(
@@ -1143,10 +1166,10 @@ class _DocumentCard extends StatelessWidget {
                             ),
                             child: Text(
                               'v${document.version}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.gray,
+                                color: AppPalette.of(context).gray,
                               ),
                             ),
                           ),
@@ -1156,9 +1179,9 @@ class _DocumentCard extends StatelessWidget {
                           document.fileName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.gray,
+                            color: AppPalette.of(context).gray,
                           ),
                         ),
                       ],
@@ -1169,10 +1192,10 @@ class _DocumentCard extends StatelessWidget {
                   key: ValueKey('document-menu-${document.id}'),
                   tooltip: 'Aksi dokumen',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert,
                     size: 20,
-                    color: AppColors.gray,
+                    color: AppPalette.of(context).gray,
                   ),
                   onSelected: onAction,
                   itemBuilder: (context) => [
@@ -1195,7 +1218,7 @@ class _DocumentCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Divider(height: 1, color: AppPalette.of(context).outlineVariant),
             const SizedBox(height: 10),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -1208,22 +1231,25 @@ class _DocumentCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
+                    color: AppPalette.of(context).primaryLight,
                     borderRadius: BorderRadius.circular(AppRadius.chip),
                   ),
                   child: Text(
                     document.category.label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
+                      color: AppPalette.of(context).primaryDark,
                     ),
                   ),
                 ),
                 Text(
                   formatDocumentDate(document.updatedAt),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(fontSize: 10, color: AppColors.gray),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: AppPalette.of(context).gray,
+                  ),
                 ),
               ],
             ),
@@ -1280,6 +1306,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   String? _createId;
   String? _committedId;
   AppDocument? _pendingCreate;
+  String? _pdfRecoveryId;
+  bool _canResumePdf = false;
+  String? _pdfProgress;
   bool _seenPendingCreate = false;
   bool _confirmingDiscard = false;
   bool _accountRecovery = false;
@@ -1298,7 +1327,11 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
               (widget.revisionAtDraftOpen ?? 0) > 0 &&
               (store.documentRevision(widget.document!.id) ?? 0) > 0));
   bool get _lockFields =>
-      _saving || _fileBusy || _committed || _pendingCreate != null;
+      _saving ||
+      _fileBusy ||
+      _committed ||
+      _pendingCreate != null ||
+      _pdfRecoveryId != null;
   bool get _requiresPdf => widget.binary && (_creating || widget.replace);
   bool get _routeCurrent =>
       mounted &&
@@ -1328,7 +1361,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
           ModalRoute.of(context)?.isActive == true);
 
   String get _successMessage {
-    if (widget.binary && _pdf != null) {
+    if (widget.binary && (_pdf != null || _pdfRecoveryId != null)) {
       return widget.replace ? 'File PDF diganti.' : 'Dokumen disimpan.';
     }
     return _creating
@@ -1347,6 +1380,17 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     );
     _notesController = TextEditingController(text: document?.notes ?? '');
     _category = document?.category ?? DocumentCategory.cvResume;
+    final pendingPdf = store.cloudDocumentFiles?.pendingPdfOperation;
+    if (pendingPdf != null && pendingPdf.targetDocumentId == document?.id) {
+      _pdfRecoveryId = pendingPdf.operationId;
+      _titleController.text = pendingPdf.draft.title;
+      _category = pendingPdf.draft.category;
+      _fileNameController.text = pendingPdf.selection.name;
+      _versionController.text = pendingPdf.draft.version;
+      _notesController.text = pendingPdf.draft.notes;
+      _pdf = pendingPdf.selection;
+      _saveError = 'Hasil simpan PDF belum terkonfirmasi. Periksa server sebelum meneruskan.';
+    }
     _draftChanges = Listenable.merge([
       store,
       _titleController,
@@ -1383,6 +1427,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     return !_committed &&
         (_pdf != null ||
             _pendingCreate != null ||
+            _pdfRecoveryId != null ||
             _needsReview ||
             _titleController.text != (original?.title ?? '') ||
             _fileNameController.text != (original?.fileName ?? '') ||
@@ -1466,7 +1511,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         title: 'Buang perubahan?',
         onDismiss: _requestClose,
         body: Text(
-          _pendingCreate != null || _needsReview
+          _pdfRecoveryId != null
+              ? 'Hasil simpan belum terkonfirmasi. Buka formulir yang sama untuk memeriksa server dalam sesi ini.'
+              : _pendingCreate != null || _needsReview
               ? 'Hasil simpan belum terkonfirmasi. Periksa daftar setelah menutup draft.'
               : 'Isian dan pilihan PDF yang belum disimpan akan hilang.',
         ),
@@ -1605,7 +1652,10 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         if (_fileError case final error?)
           Semantics(
             liveRegion: true,
-            child: Text(error, style: const TextStyle(color: AppColors.error)),
+            child: Text(
+              error,
+              style: TextStyle(color: AppPalette.of(context).error),
+            ),
           ),
       ],
     );
@@ -1632,7 +1682,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: AppPalette.of(context).border,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -1646,18 +1696,23 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                     : widget.binary
                     ? 'Edit informasi'
                     : 'Edit Metadata',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: AppPalette.of(context).navy,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                widget.binary
+                store.cloudDocumentFiles != null
+                    ? 'PDF disimpan secara privat setelah diperiksa oleh server.'
+                    : widget.binary
                     ? 'Dokumen tersimpan selama sesi lokal ini.'
                     : 'Isi informasi dokumen. File aslinya belum diunggah.',
-                style: const TextStyle(fontSize: 12, color: AppColors.gray),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
               const SizedBox(height: 18),
               AbsorbPointer(
@@ -1729,8 +1784,27 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                 ),
                 const SizedBox(height: 8),
               ],
+              if (_pdfProgress case final progress?) ...[
+                Semantics(liveRegion: true, child: Text(progress)),
+                if (!AppMotion.reduce(context)) ...[
+                  const SizedBox(height: 4),
+                  const ExcludeSemantics(child: LinearProgressIndicator()),
+                ],
+                const SizedBox(height: 8),
+              ],
               if (_needsReview && !_creating && store.isConnected)
                 _buildServerReview(),
+              if (_pdfRecoveryId != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    key: const ValueKey('document-pdf-check'),
+                    onPressed: _saving || store.isRefreshing || store.isMutating
+                        ? null
+                        : () => _recoverPdf(resume: false),
+                    child: const Text('Periksa server'),
+                  ),
+                ),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -1741,12 +1815,17 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                           _committed ||
                           _needsReview ||
                           _recoveringAccount ||
-                          !_canSubmit
+                          !_canSubmit ||
+                          (_pdfRecoveryId != null && !_canResumePdf)
                       ? null
+                      : _pdfRecoveryId != null
+                      ? () => _recoverPdf(resume: true)
                       : _save,
                   child: Text(
                     _saving
                         ? 'Memproses...'
+                        : _pdfRecoveryId != null
+                        ? 'Lanjutkan simpan PDF'
                         : _pendingCreate != null
                         ? 'Coba Simpan Lagi'
                         : widget.replace
@@ -1894,9 +1973,103 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       : 'Metadata sudah disimpan di server, tetapi revisi terbaru '
             'belum terlihat. Coba muat ulang.';
 
+  Future<void> _recoverPdf({required bool resume}) async {
+    final operation = _pdfRecoveryId;
+    if (operation == null || _saving || !_canManageCurrentSheet) return;
+    final successMessage = _successMessage;
+    final onLateResult = widget.onLateResult;
+    final activeStore = store;
+    setState(() {
+      _saving = true;
+      _canResumePdf = false;
+      _pdfProgress = resume ? 'Meneruskan penyimpanan PDF…' : 'Memeriksa hasil di server…';
+    });
+    try {
+      if (resume) {
+        final result = await activeStore.resumePdfOperation(operation);
+        _finishSave(result, successMessage, onLateResult);
+        return;
+      }
+      final checked = await activeStore.checkPdfOperation(operation);
+      if (checked.receipt.receipt case final receipt?) {
+        _finishSave(
+          CommittedMutation(receipt, snapshotCurrent: checked.snapshotCurrent),
+          successMessage,
+          onLateResult,
+        );
+      } else if (_canManageActiveSheet) {
+        setState(() {
+          _canResumePdf = checked.receipt.canResume;
+          _saveError = _canResumePdf
+              ? 'Server belum mengonfirmasi penyimpanan. Lanjutkan dengan operasi yang sama.'
+              : 'Hasil masih diperiksa. Coba periksa server kembali.';
+        });
+      }
+    } on RepositoryFailure catch (error) {
+      if (!_canManageActiveSheet) return;
+      final stillPending =
+          activeStore.cloudDocumentFiles?.pendingPdfOperation?.operationId ==
+              operation ||
+          error is PdfOperationUncertain ||
+          error.issue == RepositoryIssue.authentication;
+      setState(() {
+        _pdfRecoveryId = stillPending ? operation : null;
+        _needsReview =
+            error.issue == RepositoryIssue.revisionConflict ||
+            error.issue == RepositoryIssue.createConflict ||
+            error.issue == RepositoryIssue.unavailable;
+        _saveError = error.issue.message;
+      });
+    } finally {
+      _clearSaveProgress();
+    }
+  }
+
+  void _clearSaveProgress() {
+    if (!_canManageActiveSheet) return;
+    setState(() {
+      _saving = false;
+      _pdfProgress = null;
+    });
+  }
+
+  void _finishSave(
+    CommittedMutation<DocumentReceipt> result,
+    String successMessage,
+    ValueChanged<String> onLateResult,
+  ) {
+    final binary = _pdf != null || _pdfRecoveryId != null;
+    final message = !result.snapshotCurrent
+        ? binary
+              ? 'Dokumen sudah disimpan di server, tetapi data terbaru belum dapat dimuat. Muat ulang data.'
+              : 'Metadata sudah disimpan di server, tetapi data terbaru belum dapat dimuat. Muat ulang data, jangan simpan ulang.'
+        : !_confirmedDocumentVisible(result.receipt.id)
+        ? _incompleteReceiptMessage(result.receipt.id)
+        : successMessage;
+    if (!_canManageActiveSheet) {
+      onLateResult(message);
+      return;
+    }
+    widget.onSaved(result.receipt.id);
+    setState(() {
+      _accountRecovery |= _authSnapshotLost;
+      _committed = true;
+      _committedId = result.receipt.id;
+      _pendingCreate = null;
+      _pdfRecoveryId = null;
+      _saveError = message;
+    });
+    if (result.snapshotCurrent &&
+        _confirmedDocumentVisible(result.receipt.id) &&
+        _routeCurrent) {
+      Navigator.pop(context, successMessage);
+    }
+  }
+
   Future<void> _save() async {
     if (_saving ||
         _fileBusy ||
+        _pdfRecoveryId != null ||
         _committed ||
         _needsReview ||
         _recoveringAccount ||
@@ -1949,6 +2122,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     setState(() {
       _saving = true;
       _saveError = null;
+      if (store.cloudDocumentFiles != null && _pdf != null) {
+        _pdfProgress = 'Mengunggah dan memeriksa PDF…';
+      }
     });
     // Capture before awaiting: the form can be disposed by showTab().
     final onLateResult = widget.onLateResult;
@@ -1967,31 +2143,19 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         expectedRevision: creating ? null : widget.revisionAtDraftOpen,
         pdf: _pdf,
       );
-      final message = !result.snapshotCurrent
-          ? 'Metadata sudah disimpan di server, tetapi data terbaru '
-                'belum dapat dimuat. Muat ulang data, jangan simpan ulang.'
-          : !_confirmedDocumentVisible(result.receipt.id)
-          ? _incompleteReceiptMessage(result.receipt.id)
-          : successMessage;
+      _finishSave(result, successMessage, onLateResult);
+    } on PdfOperationUncertain catch (error) {
+      const message =
+          'Hasil simpan PDF belum terkonfirmasi. Periksa server sebelum meneruskan.';
       if (!_canManageActiveSheet) {
         onLateResult(message);
         return;
       }
-      widget.onSaved(result.receipt.id);
-      // A receipt proves the write committed; never submit this intent again.
       setState(() {
-        _accountRecovery |= _authSnapshotLost;
-        _committed = true;
-        _committedId = result.receipt.id;
-        _pendingCreate = null;
+        _pdfRecoveryId = error.operationId;
+        _canResumePdf = false;
         _saveError = message;
       });
-      if (result.snapshotCurrent &&
-          _confirmedDocumentVisible(result.receipt.id) &&
-          _routeCurrent) {
-        if (!mounted) return;
-        Navigator.pop(context, _successMessage);
-      }
     } on RepositoryFailure catch (error) {
       if (!_canManageActiveSheet) {
         if (error.issue != RepositoryIssue.authentication) {
@@ -2055,7 +2219,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         onLateResult(RepositoryIssue.unexpected.message);
       }
     } finally {
-      if (_canManageActiveSheet) setState(() => _saving = false);
+      _clearSaveProgress();
     }
   }
 }

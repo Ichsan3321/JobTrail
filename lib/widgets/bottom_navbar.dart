@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
+import '../core/theme/app_palette.dart';
 import '../core/routes/app_navigation.dart';
 import '../core/theme/app_motion.dart';
 
@@ -27,7 +28,7 @@ class BottomNavbar extends StatelessWidget {
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
       border: Border(
-        top: BorderSide(color: Theme.of(context).colorScheme.outline),
+        top: BorderSide(color: AppPalette.of(context).outlineVariant),
       ),
     ),
     child: SafeArea(
@@ -43,7 +44,8 @@ class BottomNavbar extends StatelessWidget {
                 child: InkWell(
                   key: ValueKey('nav-${tab.name}'),
                   onTap: onSelected == null ? null : () => onSelected!(tab),
-                  focusColor: AppColors.primaryDark.withValues(alpha: .18),
+                  focusColor: AppPalette.of(context).focus
+                      .withValues(alpha: .18),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minHeight: AppControl.navigationHeight,
@@ -69,7 +71,8 @@ class BottomNavbar extends StatelessWidget {
                                       AppRadius.button,
                                     ),
                                     color: selectedTab == tab
-                                        ? AppColors.primaryLight
+                                        ? AppPalette.of(context)
+                                              .surfaceContainer
                                         : Colors.transparent,
                                   )
                                 : null,
@@ -77,20 +80,20 @@ class BottomNavbar extends StatelessWidget {
                               _icons[tab.index],
                               size: 22,
                               color: selectedTab == tab
-                                  ? AppColors.primary
-                                  : AppColors.gray,
+                                  ? AppPalette.of(context).primary
+                                  : AppPalette.of(context).gray,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             _labels[tab.index],
                             textAlign: TextAlign.center,
-                            style: AppTypography.label.copyWith(
-                              fontSize: 10,
-                              color: selectedTab == tab
-                                  ? AppColors.primary
-                                  : AppColors.gray,
-                            ),
+                            style: AppPalette.of(context).typography.navigation
+                                .copyWith(
+                                  color: selectedTab == tab
+                                      ? AppPalette.of(context).primary
+                                      : AppPalette.of(context).gray,
+                                ),
                           ),
                         ],
                       ),

@@ -98,7 +98,13 @@ def main():
     parser.add_argument("--pg-bin", type=Path, required=True, help="Existing PostgreSQL bin directory")
     parser.add_argument("--document-storage", action="store_true",
                         help="Also run Batch 06A with the local Storage catalog shim")
+    parser.add_argument("--pdf-client", action="store_true",
+                        help="Also run the Batch 06C snapshot and receipt contracts")
+    parser.add_argument("--company-directory", action="store_true",
+                        help="Also run the Batch 07A company identity contract")
     args = parser.parse_args()
+    if args.pdf_client:
+        args.document_storage = True
     bin_dir = args.pg_bin.resolve()
     suffix = ".exe" if os.name == "nt" else ""
     initdb, pg_ctl, psql = (str(bin_dir / (name + suffix)) for name in ("initdb", "pg_ctl", "psql"))
@@ -152,6 +158,14 @@ def main():
             run(*connection, "-f", str(TESTS / "database_contract.sql"))
             if args.document_storage:
                 verify_storage(connection, run, env)
+            if args.pdf_client:
+                run(*connection, "-f", str(MIGRATIONS / "20261207000200_jobtrail_pdf_client.sql"))
+                run(*connection, "-f", str(TESTS / "document_pdf_client_contract.sql"))
+                run(*connection, "-f", str(TESTS / "database_contract.sql"))
+            if args.company_directory:
+                run(*as_migrator, "-f", str(MIGRATIONS / "20261207000300_jobtrail_company_identity.sql"))
+                run(*connection, "-f", str(TESTS / "company_identity_contract.sql"))
+                run(*connection, "-f", str(TESTS / "database_contract.sql"))
         finally:
             run(pg_ctl, "-D", data, "-m", "fast", "-w", "stop")
 

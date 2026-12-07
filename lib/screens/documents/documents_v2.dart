@@ -24,18 +24,22 @@ class _FileCatalogRow extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? AppColors.primaryLight : AppColors.white,
+        color: selected
+            ? AppPalette.of(context).primaryLight
+            : AppPalette.of(context).white,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: onOpen,
           borderRadius: BorderRadius.circular(12),
-          focusColor: AppColors.border,
+          focusColor: AppPalette.of(context).border,
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: selected ? AppColors.primary : AppColors.border,
+                color: selected
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).border,
               ),
             ),
             child: Row(
@@ -54,7 +58,7 @@ class _FileCatalogRow extends StatelessWidget {
                       Text(
                         document.category.label,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.primaryDark,
+                          color: AppPalette.of(context).primaryDark,
                         ),
                       ),
                       Text(document.title, style: theme.textTheme.titleSmall),
@@ -77,7 +81,7 @@ class _FileCatalogRow extends StatelessWidget {
                 const SizedBox(width: 4),
                 Icon(
                   selected ? Icons.check : Icons.chevron_right,
-                  color: AppColors.primaryDark,
+                  color: AppPalette.of(context).primaryDark,
                   size: 18,
                 ),
               ],

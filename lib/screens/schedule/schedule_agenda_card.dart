@@ -4,7 +4,7 @@ import '../../core/constants/app_tokens.dart';
 import '../../models/agenda.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
-import '../../widgets/status_chip.dart';
+import '../../core/theme/app_palette.dart';
 import 'schedule_format.dart';
 
 /// Temporary S05 card following Figma ScheduleCard `269:3871`.
@@ -47,12 +47,14 @@ class ScheduleAgendaCard extends StatelessWidget {
     AgendaType.interview => RecruitmentStatus.interview,
     AgendaType.test => RecruitmentStatus.test,
   };
-  static Color typeForeground(AgendaType type) => _statusOf(type).foreground;
-  static Color typeBackground(AgendaType type) => _statusOf(type).background;
+  static Color typeForeground(BuildContext context, AgendaType type) =>
+      AppPalette.of(context).statusInk(_statusOf(type));
+  static Color typeBackground(BuildContext context, AgendaType type) =>
+      AppPalette.of(context).statusContainer(_statusOf(type));
 
   static TextStyle _style(
     double size, {
-    Color color = AppColors.navy,
+    required Color color,
     FontWeight weight = FontWeight.w400,
   }) => TextStyle(
     fontFamily: AppTypography.bodyFamily,
@@ -63,18 +65,19 @@ class ScheduleAgendaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = typeForeground(agenda.type);
+    final palette = AppPalette.of(context);
+    final foreground = typeForeground(context, agenda.type);
     final card = Material(
-      color: isPast ? AppColors.surfaceLow : AppColors.white,
+      color: isPast ? palette.surfaceLow : palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('agenda-${agenda.id}'),
         onTap: onTap,
-        focusColor: AppColors.primaryLight,
+        focusColor: palette.primaryContainer,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.sm,
@@ -94,11 +97,11 @@ class ScheduleAgendaCard extends StatelessWidget {
                   children: [
                     Text(
                       ScheduleFormat.timeWib(agenda.scheduledAt),
-                      style: AppTypography.strong.copyWith(
-                        color: AppColors.primaryDark,
+                      style: palette.typography.strong.copyWith(
+                        color: palette.primaryPressed,
                       ),
                     ),
-                    const Text('WIB', style: AppTypography.caption),
+                    Text('WIB', style: palette.typography.caption),
                   ],
                 ),
               ),
@@ -109,22 +112,22 @@ class ScheduleAgendaCard extends StatelessWidget {
                   children: [
                     Text(
                       agenda.type.label,
-                      style: AppTypography.label.copyWith(color: foreground),
+                      style: palette.typography.label.copyWith(color: foreground),
                     ),
                     const SizedBox(height: 4),
-                    Text(application.company, style: AppTypography.strong),
-                    Text(application.position, style: AppTypography.body),
+                    Text(application.company, style: palette.typography.strong),
+                    Text(application.position, style: palette.typography.body),
                     const SizedBox(height: 4),
-                    Text(agenda.locationOrLink, style: AppTypography.caption),
+                    Text(agenda.locationOrLink, style: palette.typography.caption),
                     if (agenda.notes.trim().isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xs),
-                      Text(agenda.notes, style: AppTypography.caption),
+                      Text(agenda.notes, style: palette.typography.caption),
                     ],
                   ],
                 ),
               ),
               const SizedBox(width: 4),
-              _menu(),
+              _menu(palette),
             ],
           ),
         ),
@@ -139,13 +142,13 @@ class ScheduleAgendaCard extends StatelessWidget {
   }
 
   Widget _menuLabel(
+    AppPalette palette,
     IconData icon,
     String label, {
     required bool enabled,
-    Color color = AppColors.navy,
+    required Color color,
   }) {
-    // Disabled items keep their label but read as inactive (gated).
-    if (!enabled) color = AppColors.gray.withAlpha(140);
+    if (!enabled) color = palette.disabledText;
     return Row(
       children: [
         Icon(icon, size: 18, color: color),
@@ -158,18 +161,18 @@ class ScheduleAgendaCard extends StatelessWidget {
     );
   }
 
-  Widget _menu() => PopupMenuButton<_AgendaAction>(
+  Widget _menu(AppPalette palette) => PopupMenuButton<_AgendaAction>(
     key: ValueKey('agenda-menu-${agenda.id}'),
     tooltip: 'Aksi agenda',
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
-    color: AppColors.white,
+    color: palette.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: palette.outlineVariant),
     ),
-    icon: const Icon(Icons.more_vert, size: 20, color: AppColors.gray),
-    style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+    icon: Icon(Icons.more_vert, size: 20, color: palette.textSecondary),
+    style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     onSelected: (action) => switch (action) {
       _AgendaAction.edit => onEdit(),
       _AgendaAction.delete => onDelete(),
@@ -184,25 +187,27 @@ class ScheduleAgendaCard extends StatelessWidget {
                 enabled: false,
                 child: Text(
                   actionsNote,
-                  style: _style(12, color: AppColors.gray),
+                  style: _style(12, color: palette.textSecondary),
                 ),
               ),
       ),
-      _actionItem(_AgendaAction.edit, 'Ubah', Icons.edit_outlined),
+      _actionItem(palette, _AgendaAction.edit, 'Ubah', Icons.edit_outlined),
       _actionItem(
+        palette,
         _AgendaAction.delete,
         'Hapus',
         Icons.delete_outline,
-        color: RecruitmentStatus.rejected.foreground,
+        color: palette.error,
       ),
     ],
   );
 
   _AgendaMenuEntry _actionItem(
+    AppPalette palette,
     _AgendaAction action,
     String label,
     IconData icon, {
-    Color color = AppColors.navy,
+    Color? color,
   }) => _AgendaMenuEntry(
     availability: availability,
     builder: () {
@@ -211,7 +216,13 @@ class ScheduleAgendaCard extends StatelessWidget {
         key: ValueKey('agenda-menu-${action.name}'),
         value: action,
         enabled: enabled,
-        child: _menuLabel(icon, label, enabled: enabled, color: color),
+        child: _menuLabel(
+          palette,
+          icon,
+          label,
+          enabled: enabled,
+          color: color ?? palette.textPrimary,
+        ),
       );
     },
   );

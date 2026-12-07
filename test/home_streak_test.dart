@@ -58,7 +58,7 @@ Future<void> expectClearContentLane(WidgetTester tester) async {
     scrollable: scroll,
   );
   await tester.pumpAndSettle();
-  final count = find.textContaining('terdaftar');
+  final count = find.byKey(const ValueKey('home-see-board'));
   await tester.ensureVisible(count);
   expect(
     tester.getRect(count).overlaps(tester.getRect(find.byKey(fabKey))),
@@ -74,7 +74,7 @@ void main() {
   ) async {
     final repo = FakeJobTrailRepository(() => snapshotAt(instant, []));
     await mount(tester, TestSession(), (_) => repo);
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
     expect(find.text('0 dari 8 lamaran'), findsOneWidget);
     await openStreakCard(tester);
     expect(find.text('Belum ada aktivitas lamaran tercatat.'), findsOneWidget);
@@ -93,7 +93,7 @@ void main() {
     );
     final repoB = FakeJobTrailRepository(() => snapshotAt(instant, []));
     await mount(tester, session, (id) => id == 'owner-a' ? repoA : repoB);
-    expect(find.text('Streak · 2 minggu'), findsOneWidget);
+    expect(find.text('Streak 2 minggu'), findsOneWidget);
     final semantics = tester.ensureSemantics();
 
     await openStreakCard(tester);
@@ -129,11 +129,11 @@ void main() {
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.text('Muat ulang data'))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 1 minggu'), findsOneWidget);
+    expect(find.text('Streak 1 minggu'), findsOneWidget);
     session.changes.add(session.signedIn('owner-b'));
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
-    expect(find.text('Streak · 1 minggu'), findsNothing);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 1 minggu'), findsNothing);
     expect(repoA.disposed, isTrue);
   });
 

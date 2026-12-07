@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../models/app_document.dart';
 import '../../widgets/app_button.dart';
@@ -115,7 +115,7 @@ class _DocumentReadingPaneState extends State<DocumentReadingPane> {
     final doc = widget.document;
     final file = _file;
     return ColoredBox(
-      color: AppColors.white,
+      color: AppPalette.of(context).white,
       child: Column(
         children: [
           Padding(
@@ -171,11 +171,11 @@ class _DocumentReadingPaneState extends State<DocumentReadingPane> {
                         ),
                       ),
                       const PopupMenuDivider(),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: _ReaderAction.delete,
                         child: Text(
                           'Hapus dokumen',
-                          style: TextStyle(color: AppColors.error),
+                          style: TextStyle(color: AppPalette.of(context).error),
                         ),
                       ),
                     ],
@@ -184,7 +184,7 @@ class _DocumentReadingPaneState extends State<DocumentReadingPane> {
               ],
             ),
           ),
-          const Divider(height: 1, color: AppColors.border),
+          Divider(height: 1, color: AppPalette.of(context).border),
           Expanded(
             child: _information
                 ? ListView(

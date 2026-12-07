@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
 import '../core/theme/app_motion.dart';
+import '../core/theme/app_palette.dart';
 
 enum AppButtonKind { primary, secondary, destructive }
 
@@ -27,11 +28,12 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final loading = loadingLabel != null;
     final primary = kind == AppButtonKind.primary;
     final ink = kind == AppButtonKind.destructive
-        ? AppColors.error
-        : AppColors.primaryDark;
+        ? palette.error
+        : palette.primary;
     return FilledButton(
       focusNode: focusNode,
       autofocus: autofocus,
@@ -45,21 +47,24 @@ class AppButton extends StatelessWidget {
             vertical: AppSpacing.sm,
           ),
         ),
+        textStyle: WidgetStatePropertyAll(palette.typography.button),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (loading || primary && !states.contains(WidgetState.disabled)) {
-            return primary ? AppColors.white : ink;
+            return primary ? palette.onPrimary : ink;
           }
-          return states.contains(WidgetState.disabled) ? AppColors.gray : ink;
+          return states.contains(WidgetState.disabled)
+              ? palette.disabledText
+              : ink;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (loading) return primary ? AppColors.primaryDark : AppColors.white;
+          if (loading) return primary ? palette.primary : palette.surface;
           if (states.contains(WidgetState.disabled)) {
-            return AppColors.background;
+            return palette.disabledSurface;
           }
-          if (!primary) return AppColors.white;
+          if (!primary) return palette.surface;
           return states.contains(WidgetState.pressed)
-              ? AppColors.navy
-              : AppColors.primaryDark;
+              ? palette.primaryPressed
+              : palette.primary;
         }),
         overlayColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.pressed)) {
@@ -67,15 +72,15 @@ class AppButton extends StatelessWidget {
           }
           if (states.contains(WidgetState.hovered)) {
             return primary
-                ? AppColors.white.withValues(alpha: .09)
-                : AppColors.primaryLight;
+                ? palette.onPrimary.withValues(alpha: .09)
+                : palette.primaryContainer;
           }
           return Colors.transparent;
         }),
         side: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.focused)) {
             return BorderSide(
-              color: primary ? AppColors.white : AppColors.primaryDark,
+              color: primary ? palette.onPrimary : palette.focus,
               width: AppControl.focusWidth,
               strokeAlign: primary
                   ? BorderSide.strokeAlignInside
@@ -88,8 +93,8 @@ class AppButton extends StatelessWidget {
                   color:
                       kind == AppButtonKind.destructive &&
                           !states.contains(WidgetState.disabled)
-                      ? AppColors.error
-                      : AppColors.border,
+                      ? palette.error
+                      : palette.outline,
                 );
         }),
       ),
@@ -120,6 +125,7 @@ class AppIconButton extends StatelessWidget {
     this.content,
     this.autofocus = false,
     this.minimumSize = AppControl.target,
+    this.outlined = false,
   });
 
   final Widget? content;
@@ -129,6 +135,7 @@ class AppIconButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final Size minimumSize;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -138,14 +145,25 @@ class AppIconButton extends StatelessWidget {
     focusNode: focusNode,
     autofocus: autofocus,
     style: ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(minimumSize),
+      minimumSize: WidgetStatePropertyAll(
+        outlined ? const Size.square(48) : minimumSize,
+      ),
+      shape: outlined
+          ? WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.button),
+              ),
+            )
+          : null,
       animationDuration: AppMotion.duration(context, AppMotion.hover),
       side: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.focused)
-            ? const BorderSide(
-                color: AppColors.primaryDark,
+            ? BorderSide(
+                color: AppPalette.of(context).focus,
                 width: AppControl.focusWidth,
               )
+            : outlined
+            ? BorderSide(color: AppPalette.of(context).outlineVariant)
             : BorderSide.none,
       ),
     ),

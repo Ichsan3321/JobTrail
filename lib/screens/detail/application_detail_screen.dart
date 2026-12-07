@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../core/theme/app_layout.dart';
 import '../../widgets/app_button.dart';
@@ -102,7 +103,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
           child: Column(
             children: [
               ColoredBox(
-                color: AppColors.white,
+                color: AppPalette.of(context).white,
                 child: AppContentWidth(
                   child: _DetailHeader(
                     showEdit: application != null,
@@ -411,7 +412,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
             application.notes.trim().isEmpty
                 ? 'Belum ada catatan.'
                 : application.notes,
-            style: AppTypography.body.copyWith(color: AppColors.gray),
+            style: AppPalette.of(context).typography.body
+                .copyWith(color: AppPalette.of(context).gray),
           ),
         ],
       ),
@@ -422,7 +424,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         key: const ValueKey('detail-delete'),
         style: TextButton.styleFrom(
           minimumSize: AppControl.target,
-          foregroundColor: AppColors.error,
+          foregroundColor: AppPalette.of(context).error,
         ),
         icon: const Icon(Icons.delete_outline),
         label: const Text('Hapus Lamaran'),
@@ -489,10 +491,13 @@ class _DetailHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
         children: [
-          BackButton(style: _iconStyle),
+          BackButton(style: _iconStyle(context)),
           const SizedBox(width: AppSpacing.sm),
-          const Expanded(
-            child: Text('Detail Lamaran', style: AppTypography.section),
+          Expanded(
+            child: Text(
+              'Detail Lamaran',
+              style: AppPalette.of(context).typography.section,
+            ),
           ),
           if (showEdit) ...[
             const SizedBox(width: AppSpacing.xs),
@@ -506,11 +511,11 @@ class _DetailHeader extends StatelessWidget {
             else
               IconButton.outlined(
                 tooltip: 'Edit Lamaran',
-                style: _iconStyle.copyWith(
+                style: _iconStyle(context).copyWith(
                   foregroundColor: WidgetStateProperty.resolveWith(
                     (states) => states.contains(WidgetState.disabled)
                         ? Theme.of(context).disabledColor
-                        : AppColors.primary,
+                        : AppPalette.of(context).primary,
                   ),
                 ),
                 onPressed: onEdit,
@@ -522,12 +527,12 @@ class _DetailHeader extends StatelessWidget {
     ),
   );
 
-  static final _iconStyle = IconButton.styleFrom(
+  static ButtonStyle _iconStyle(BuildContext context) => IconButton.styleFrom(
     minimumSize: const Size(44, 44),
     iconSize: 20,
-    backgroundColor: AppColors.white,
-    foregroundColor: AppColors.navy,
-    side: const BorderSide(color: AppColors.border),
+    backgroundColor: AppPalette.of(context).white,
+    foregroundColor: AppPalette.of(context).navy,
+    side: BorderSide(color: AppPalette.of(context).border),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
   );
 }
@@ -544,7 +549,7 @@ class _ApplicationSummary extends StatelessWidget {
       status: application.status,
     );
     return _DetailCard(
-      color: AppColors.primaryLight,
+      color: AppPalette.of(context).primaryLight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -555,7 +560,7 @@ class _ApplicationSummary extends StatelessWidget {
             children: [
               Text(
                 _formatAppliedDate(application.appliedAt),
-                style: AppTypography.label,
+                style: AppPalette.of(context).typography.label,
               ),
               status,
             ],
@@ -564,10 +569,10 @@ class _ApplicationSummary extends StatelessWidget {
           Text(
             application.company,
             key: const ValueKey('detail-company'),
-            style: AppTypography.heading,
+            style: AppPalette.of(context).typography.heading,
           ),
-          Text(application.position, style: AppTypography.strong),
-          const Divider(height: 20, color: AppColors.border),
+          Text(application.position, style: AppPalette.of(context).typography.strong),
+          Divider(height: 20, color: AppPalette.of(context).border),
           LayoutBuilder(
             builder: (context, constraints) {
               final stackFields =
@@ -598,7 +603,8 @@ class _ApplicationSummary extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Gaji: ${_formatSalary(application.salary)}',
-            style: AppTypography.label.copyWith(fontWeight: FontWeight.w400),
+            style: AppPalette.of(context).typography.label
+                .copyWith(fontWeight: FontWeight.w400),
           ),
         ],
       ),
@@ -651,7 +657,7 @@ class _LinkedDocuments extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         if (application.documentIds.isEmpty)
-          const Text('Belum dicatat', style: AppTypography.caption),
+          Text('Belum dicatat', style: AppPalette.of(context).typography.caption),
         for (final id in application.documentIds)
           if (store.documentById(id) case final document?)
             TextButton.icon(
@@ -714,11 +720,13 @@ class _Metadata extends StatelessWidget {
       children: [
         Text(
           label,
-          style: AppTypography.label.copyWith(fontWeight: FontWeight.w400),
+          style: AppPalette.of(context).typography.label
+              .copyWith(fontWeight: FontWeight.w400),
         ),
         Text(
           value,
-          style: AppTypography.body.copyWith(fontWeight: FontWeight.w600),
+          style: AppPalette.of(context).typography.body
+              .copyWith(fontWeight: FontWeight.w600),
         ),
       ],
     ),
@@ -742,15 +750,15 @@ class _RelatedAgenda extends StatelessWidget {
   Widget build(BuildContext context) {
     final item = agenda;
     final foreground = item == null
-        ? AppColors.gray
+        ? AppPalette.of(context).gray
         : item.type == AgendaType.interview
-        ? RecruitmentStatus.interview.foreground
-        : RecruitmentStatus.test.foreground;
+        ? AppPalette.of(context).statusInk(RecruitmentStatus.interview)
+        : AppPalette.of(context).statusInk(RecruitmentStatus.test);
     final background = item == null
-        ? RecruitmentStatus.applied.background
+        ? AppPalette.of(context).statusContainer(RecruitmentStatus.applied)
         : item.type == AgendaType.interview
-        ? RecruitmentStatus.interview.background
-        : AppColors.peachTint;
+        ? AppPalette.of(context).statusContainer(RecruitmentStatus.interview)
+        : AppPalette.of(context).peachTint;
 
     return _DetailCard(
       color: background,
@@ -767,7 +775,8 @@ class _RelatedAgenda extends StatelessWidget {
                   item == null || upcoming
                       ? 'Agenda berikutnya'
                       : 'Agenda Terkait',
-                  style: AppTypography.label.copyWith(color: foreground),
+                  style: AppPalette.of(context).typography.label
+                      .copyWith(color: foreground),
                 ),
                 if (item == null && onAdd != null)
                   TextButton(
@@ -776,17 +785,15 @@ class _RelatedAgenda extends StatelessWidget {
                   ),
                 Text(
                   item?.type.label ?? 'Belum ada agenda',
-                  style: AppTypography.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppPalette.of(context).typography.body
+                      .copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(
                   item == null
                       ? 'Agenda tes atau wawancara akan tampil di sini.'
                       : '${AppDates.formatWib(item.scheduledAt)} · ${item.locationOrLink}',
-                  style: AppTypography.label.copyWith(
-                    fontWeight: FontWeight.w400,
-                  ),
+                  style: AppPalette.of(context).typography.label
+                      .copyWith(fontWeight: FontWeight.w400),
                 ),
               ],
             ),
@@ -819,7 +826,10 @@ class _StatusTimeline extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         if (history.isEmpty)
-          const Text('Belum ada riwayat status.', style: AppTypography.label),
+          Text(
+            'Belum ada riwayat status.',
+            style: AppPalette.of(context).typography.label,
+          ),
         for (final (index, entry) in history.indexed)
           _TimelineEntry(
             entry: entry,
@@ -848,7 +858,9 @@ class _TimelineEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = current ? entry.status.foreground : AppColors.gray;
+    final foreground = current
+        ? AppPalette.of(context).statusInk(entry.status)
+        : AppPalette.of(context).gray;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -863,14 +875,14 @@ class _TimelineEntry extends StatelessWidget {
                   bottom: last ? null : 0,
                   height: last ? (first ? 0 : 13) : null,
                   width: 1,
-                  child: const ColoredBox(color: AppColors.border),
+                  child: ColoredBox(color: AppPalette.of(context).border),
                 ),
                 Positioned(
                   top: 9,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: foreground,
-                      border: Border.all(color: AppColors.white),
+                      border: Border.all(color: AppPalette.of(context).white),
                       shape: BoxShape.circle,
                     ),
                     child: const SizedBox.square(dimension: 10),
@@ -891,16 +903,17 @@ class _TimelineEntry extends StatelessWidget {
                   Text.rich(
                     TextSpan(
                       text: '${entry.status.label}\n',
-                      style: AppTypography.label.copyWith(
-                        color: current ? foreground : AppColors.navy,
+                      style: AppPalette.of(context).typography.label.copyWith(
+                        color: current
+                            ? foreground
+                            : AppPalette.of(context).navy,
                         fontWeight: FontWeight.w700,
                       ),
                       children: [
                         TextSpan(
                           text: AppDates.formatWib(entry.changedAt),
-                          style: AppTypography.label.copyWith(
-                            fontWeight: FontWeight.w400,
-                          ),
+                          style: AppPalette.of(context).typography.label
+                              .copyWith(fontWeight: FontWeight.w400),
                         ),
                       ],
                     ),
@@ -908,7 +921,8 @@ class _TimelineEntry extends StatelessWidget {
                   if (current)
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: entry.status.background,
+                        color: AppPalette.of(context)
+                            .statusContainer(entry.status),
                         borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       child: Padding(
@@ -918,9 +932,8 @@ class _TimelineEntry extends StatelessWidget {
                         ),
                         child: Text(
                           'Saat ini',
-                          style: AppTypography.label.copyWith(
-                            color: foreground,
-                          ),
+                          style: AppPalette.of(context).typography.label
+                              .copyWith(color: foreground),
                         ),
                       ),
                     ),
@@ -943,12 +956,13 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Icon(icon, size: 18, color: AppColors.primary),
+      Icon(icon, size: 18, color: AppPalette.of(context).primary),
       const SizedBox(width: AppSpacing.xs),
       Expanded(
         child: Text(
           title,
-          style: AppTypography.body.copyWith(fontWeight: FontWeight.w700),
+          style: AppPalette.of(context).typography.body
+              .copyWith(fontWeight: FontWeight.w700),
         ),
       ),
     ],
@@ -958,13 +972,13 @@ class _SectionTitle extends StatelessWidget {
 class _DetailCard extends StatelessWidget {
   const _DetailCard({
     required this.child,
-    this.color = AppColors.white,
+    this.color,
     this.onTap,
     this.minHeight = 0,
   });
 
   final Widget child;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
   final double minHeight;
 
@@ -972,10 +986,10 @@ class _DetailCard extends StatelessWidget {
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(minHeight: minHeight),
     child: Material(
-      color: color,
+      color: color ?? AppPalette.of(context).surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppPalette.of(context).border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -998,7 +1012,7 @@ class _DottedStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: status.background,
+      color: AppPalette.of(context).statusContainer(status),
       borderRadius: BorderRadius.circular(AppRadius.chip),
     ),
     child: Stack(
@@ -1012,7 +1026,7 @@ class _DottedStatusChip extends StatelessWidget {
           left: 9,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: status.foreground,
+              color: AppPalette.of(context).statusInk(status),
               shape: BoxShape.circle,
             ),
             child: const SizedBox.square(dimension: 5),
@@ -1030,9 +1044,9 @@ class _DetailActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: AppColors.white,
-      border: Border(top: BorderSide(color: AppColors.border)),
+    decoration: BoxDecoration(
+      color: AppPalette.of(context).white,
+      border: Border(top: BorderSide(color: AppPalette.of(context).border)),
     ),
     child: SafeArea(
       top: false,
@@ -1099,7 +1113,10 @@ class _StatusSheetState extends State<_StatusSheet> {
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.application.company, style: AppTypography.label),
+        Text(
+          widget.application.company,
+          style: AppPalette.of(context).typography.label,
+        ),
         const SizedBox(height: AppSpacing.sm),
         RadioGroup<RecruitmentStatus>(
           groupValue: _selected,
@@ -1115,14 +1132,14 @@ class _StatusSheetState extends State<_StatusSheet> {
                   child: Material(
                     clipBehavior: Clip.antiAlias,
                     color: status == _selected
-                        ? AppColors.primaryLight
-                        : AppColors.white,
+                        ? AppPalette.of(context).primaryLight
+                        : AppPalette.of(context).white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.button),
                       side: BorderSide(
                         color: status == _selected
-                            ? AppColors.primary
-                            : AppColors.border,
+                            ? AppPalette.of(context).primary
+                            : AppPalette.of(context).border,
                       ),
                     ),
                     child: RadioListTile<RecruitmentStatus>(
@@ -1140,9 +1157,8 @@ class _StatusSheetState extends State<_StatusSheet> {
                           final badge = _DottedStatusChip(status: status);
                           final description = Text(
                             _descriptions[status]!,
-                            style: AppTypography.label.copyWith(
-                              fontWeight: FontWeight.w400,
-                            ),
+                            style: AppPalette.of(context).typography.label
+                                .copyWith(fontWeight: FontWeight.w400),
                           );
                           if (constraints.maxWidth < 175 ||
                               MediaQuery.textScalerOf(context).scale(12) > 16) {
@@ -1163,10 +1179,10 @@ class _StatusSheetState extends State<_StatusSheet> {
                     ),
                   ),
                 ),
-              const Text(
+              Text(
                 'Rejected bisa dipilih dari tahap mana pun. '
                 'Offering menandai tawaran kerja.',
-                style: AppTypography.label,
+                style: AppPalette.of(context).typography.label,
               ),
             ],
           ),

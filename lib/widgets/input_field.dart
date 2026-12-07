@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
+import '../core/theme/app_palette.dart';
 
 class InputField extends StatelessWidget {
   const InputField({
@@ -64,18 +65,18 @@ class InputField extends StatelessWidget {
       helperMaxLines: 3,
       prefixIcon: search ? const Icon(Icons.search) : null,
       suffixIcon: suffixIcon,
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.button)),
         borderSide: BorderSide(
-          color: AppColors.primaryDark,
+          color: AppPalette.of(context).focus,
           width: AppControl.focusWidth,
         ),
       ),
       // Keep field error feedback visible and use a thicker ring on focus.
-      focusedErrorBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.button)),
         borderSide: BorderSide(
-          color: AppColors.error,
+          color: AppPalette.of(context).error,
           width: AppControl.focusWidth,
         ),
       ),

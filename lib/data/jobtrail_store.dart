@@ -121,6 +121,11 @@ class JobTrailStore extends ChangeNotifier {
     return repository is DocumentBinaryRepository ? repository : null;
   }
 
+  RecoverableDocumentPdfRepository? get cloudDocumentFiles {
+    final files = documentFiles;
+    return files is RecoverableDocumentPdfRepository ? files : null;
+  }
+
   bool get allowsLocalWrites => !isConnected && !_disposed;
   StorePhase get phase => _phase;
   RepositoryFailure? get failure => _failure;
@@ -265,10 +270,16 @@ class JobTrailStore extends ChangeNotifier {
   Future<CommittedMutation<T>> _mutate<T>(
     Future<T> Function(JobTrailRepository repository) operation, {
     void Function(T receipt, bool snapshotCurrent)? onCommitted,
+    bool checkWithoutSnapshot = false,
   }) async {
     _requireActive();
     final repository = _repository;
-    if (repository == null || !canWriteRemote) {
+    if (repository == null ||
+        (!canWriteRemote &&
+            !(checkWithoutSnapshot &&
+                !_sessionSuspended &&
+                !isRefreshing &&
+                !isMutating))) {
       throw const RepositoryFailure(RepositoryIssue.busy);
     }
     final generation = _snapshotGeneration;
@@ -460,6 +471,47 @@ class JobTrailStore extends ChangeNotifier {
         }
       },
     );
+  }
+
+  Future<CommittedMutation<PdfOperationCheck>> checkPdfOperation(
+    String operationId,
+  ) {
+    final files = cloudDocumentFiles;
+    if (files == null) {
+      throw const RepositoryFailure(RepositoryIssue.authentication);
+    }
+    return _mutate(
+      (_) => files.checkPdfOperation(operationId),
+      checkWithoutSnapshot: true,
+      onCommitted: (check, current) {
+        if (check.receipt case final receipt?) {
+          _rememberPdfReceipt(receipt, current);
+        }
+      },
+    );
+  }
+
+  Future<CommittedMutation<DocumentReceipt>> resumePdfOperation(
+    String operationId,
+  ) {
+    final files = cloudDocumentFiles;
+    if (files == null) {
+      throw const RepositoryFailure(RepositoryIssue.authentication);
+    }
+    _requireDocumentMutationAvailable();
+    return _mutate(
+      (_) => files.resumePdfOperation(operationId),
+      onCommitted: _rememberPdfReceipt,
+    );
+  }
+
+  void _rememberPdfReceipt(DocumentReceipt receipt, bool current) {
+    _rememberDocumentReceipt((
+      id: receipt.id,
+      expectedRevision: receipt.revision == null ? null : receipt.revision! - 1,
+      updateReceipt: receipt,
+      reconciled: false,
+    ), current);
   }
 
   Future<CommittedMutation<String>> deleteDocumentRemote(

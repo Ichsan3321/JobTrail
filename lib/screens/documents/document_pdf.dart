@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_motion.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../widgets/app_skeleton.dart';
@@ -127,11 +127,11 @@ class _DocumentPdfState extends State<DocumentPdf> {
     return Column(
       children: [
         Material(
-          color: Colors.white,
+          color: AppPalette.of(context).surface,
           child: IconButtonTheme(
             data: const IconButtonThemeData(
               style: ButtonStyle(
-                minimumSize: WidgetStatePropertyAll(Size(44, 44)),
+                minimumSize: WidgetStatePropertyAll(Size(48, 48)),
               ),
             ),
             child: Wrap(
@@ -207,9 +207,9 @@ class _DocumentPdfState extends State<DocumentPdf> {
             controller: _controller,
             params: PdfViewerParams(
               margin: 12,
-              backgroundColor: AppColors.primaryLight,
-              pageDropShadow: const BoxShadow(
-                color: AppColors.border,
+              backgroundColor: AppPalette.of(context).surfaceLow,
+              pageDropShadow: BoxShadow(
+                color: AppPalette.of(context).border,
                 blurRadius: 5,
                 offset: Offset(0, 2),
               ),
@@ -246,7 +246,7 @@ class DocumentPdfLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: AppColors.primaryLight,
+    color: AppPalette.of(context).fallbackSurface,
     child: Center(
       child: FractionallySizedBox(
         widthFactor: .76,
@@ -279,7 +279,7 @@ class DocumentPdfMessage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.gray, size: 32),
+          Icon(icon, color: AppPalette.of(context).gray, size: 32),
           const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
           if (onRetry != null)
@@ -357,7 +357,7 @@ class _DocumentThumbnailState extends State<DocumentThumbnail> {
     height: 58,
     child: DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
+        color: AppPalette.of(context).fallbackSurface,
         borderRadius: BorderRadius.circular(6),
       ),
       child: _image != null
@@ -370,10 +370,10 @@ class _DocumentThumbnailState extends State<DocumentThumbnail> {
               label: 'Memuat sampul PDF',
               child: AppSkeletonShape(height: 58, radius: 6),
             )
-          : const Icon(
+          : Icon(
               Icons.picture_as_pdf_outlined,
               size: 21,
-              color: AppColors.primaryDark,
+              color: AppPalette.of(context).primaryDark,
             ),
     ),
   );

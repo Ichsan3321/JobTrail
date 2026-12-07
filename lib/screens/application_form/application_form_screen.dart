@@ -4,9 +4,12 @@ import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../core/theme/app_layout.dart';
+import '../../core/theme/app_palette.dart';
 import '../../widgets/app_interactive_surface.dart';
 import '../../widgets/app_task_overlay.dart';
+import '../../data/company_directory.dart';
 import '../../data/jobtrail_repository.dart';
+import 'company_directory_field.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
@@ -25,6 +28,7 @@ class ApplicationFormScreen extends StatefulWidget {
     this.applicationId,
     this.ownsNavigation,
     this.onConnectedSaved,
+    this.companyDirectory,
   });
 
   final JobTrailStore store;
@@ -32,6 +36,7 @@ class ApplicationFormScreen extends StatefulWidget {
   final String? applicationId;
   final bool Function()? ownsNavigation;
   final ValueChanged<String>? onConnectedSaved;
+  final CompanyDirectory? companyDirectory;
 
   @override
   State<ApplicationFormScreen> createState() => _ApplicationFormScreenState();
@@ -40,13 +45,14 @@ class ApplicationFormScreen extends StatefulWidget {
 enum _CreateSnapshotState { unseen, observed, removed }
 
 class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
-  static const _navy = AppColors.navy;
-  static const _gray = AppColors.gray;
-  static const _primary = AppColors.primary;
-  static const _primaryDark = AppColors.primaryDark;
-  static const _primaryLight = AppColors.primaryLight;
-  static const _background = AppColors.background;
-  static const _border = AppColors.border;
+  AppPalette get _palette => AppPalette.of(context);
+  Color get _navy => _palette.navy;
+  Color get _gray => _palette.gray;
+  Color get _primary => _palette.primary;
+  Color get _primaryDark => _palette.primaryDark;
+  Color get _primaryLight => _palette.primaryLight;
+  Color get _background => _palette.background;
+  Color get _border => _palette.border;
 
   ColorScheme get _colors => Theme.of(context).colorScheme;
 
@@ -82,6 +88,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _company;
+  String? _companyId;
   late final TextEditingController _position;
   late final TextEditingController _location;
   late final TextEditingController _salary;
@@ -174,6 +181,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         ? widget.store.applicationRevision(widget.applicationId!)
         : null;
     _company = TextEditingController(text: app?.company ?? '');
+    _companyId = app?.companyId;
     _position = TextEditingController(text: app?.position ?? '');
     _location = TextEditingController(text: app?.location ?? '');
     _salary = TextEditingController(text: app?.salary?.toString() ?? '');
@@ -394,6 +402,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       final salaryText = _salary.text.trim();
       draft = ApplicationDraft(
         company: _company.text.trim(),
+        companyId: _companyId,
         position: _position.text.trim(),
         source: _source.trim(),
         appliedAt: _appliedAt,
@@ -723,6 +732,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         _notes.text = server.notes;
         setState(() {
           _editingCompany = server.company;
+          _companyId = server.companyId;
           _source = server.source;
           _appliedAt = server.appliedAt;
           _status = server.status;
@@ -758,6 +768,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     final remoteIds = app.documentIds.toSet();
     final draftIds = draft.documentIds.toSet();
     return app.company == draft.company &&
+        app.companyId == draft.companyId &&
         app.position == draft.position &&
         app.source == draft.source &&
         app.appliedAt.year == draft.appliedAt.year &&
@@ -858,7 +869,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   InputDecoration _inputDecoration(IconData icon, String hint) =>
       InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: _gray, fontSize: 13),
+        hintStyle: TextStyle(color: _gray, fontSize: 13),
         prefixIcon: Icon(icon, size: 18, color: _gray),
         prefixIconConstraints: const BoxConstraints(minWidth: 43),
         filled: true,
@@ -868,11 +879,11 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
           horizontal: 14,
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _border),
+          borderSide: BorderSide(color: _border),
           borderRadius: BorderRadius.circular(14),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _primary, width: 1.5),
+          borderSide: BorderSide(color: _palette.focus, width: 2),
           borderRadius: BorderRadius.circular(14),
         ),
         errorBorder: OutlineInputBorder(
@@ -893,21 +904,11 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Wrap(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: _navy,
-          ),
-        ),
+        Text(label, style: _palette.typography.label),
         if (isRequired)
           Text(' *', style: TextStyle(fontSize: 12, color: _colors.error)),
         if (optional)
-          const Text(
-            ' (Opsional)',
-            style: TextStyle(fontSize: 12, color: _gray),
-          ),
+          Text(' (Opsional)', style: TextStyle(fontSize: 12, color: _gray)),
       ],
     ),
   );
@@ -919,6 +920,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     required String hint,
     bool isRequired = false,
     bool optional = false,
+    FocusNode? focusNode,
+    ValueChanged<String>? onChanged,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -929,12 +932,10 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         label: isRequired ? '$label, wajib diisi' : label,
         child: TextFormField(
           controller: controller,
+          focusNode: focusNode,
+          onChanged: onChanged,
           readOnly: _formLocked,
-          style: const TextStyle(
-            color: _navy,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          style: _palette.typography.body,
           textInputAction: TextInputAction.next,
           validator: isRequired ? _required : null,
           decoration: _inputDecoration(icon, hint),
@@ -974,11 +975,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppTypography.section),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11, color: _gray),
-                  ),
+                  Text(title, style: _palette.typography.section),
+                  Text(subtitle, style: _palette.typography.metadata),
                 ],
               ),
             ),
@@ -995,12 +993,27 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     title: 'Informasi Lamaran',
     subtitle: 'Perusahaan, posisi, dan tahap seleksi',
     children: [
-      _textField(
-        label: 'Nama Perusahaan',
+      CompanyDirectoryField(
         controller: _company,
-        icon: Icons.business_outlined,
-        hint: 'Contoh: Lentera Tech',
-        isRequired: true,
+        directory: widget.companyDirectory ?? BundledCompanyDirectory.instance,
+        enabled: !_formLocked,
+        selectedId: _companyId,
+        onSelected: (companyId) {
+          if (companyId == _companyId) return;
+          setState(() {
+            _companyId = companyId;
+            _dirty = true;
+          });
+        },
+        inputBuilder: (focusNode, onChanged, manual) => _textField(
+          label: 'Nama Perusahaan',
+          controller: _company,
+          icon: manual ? Icons.business_outlined : Icons.search,
+          hint: manual ? 'Nama perusahaan' : 'Cari nama perusahaan',
+          isRequired: true,
+          focusNode: focusNode,
+          onChanged: onChanged,
+        ),
       ),
       const SizedBox(height: 14),
       _textField(
@@ -1028,7 +1041,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                     ? FontWeight.w700
                     : FontWeight.w500,
               ),
-              backgroundColor: Colors.white,
+              backgroundColor: _palette.surface,
               selectedColor: _primaryLight,
               side: BorderSide(color: _source == source ? _primary : _border),
               shape: const StadiumBorder(),
@@ -1076,7 +1089,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                       padding: const EdgeInsets.all(AppSpacing.xs),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.calendar_today_outlined,
                             size: 17,
                             color: _gray,
@@ -1085,7 +1098,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                           Expanded(
                             child: Text(
                               _dateLabel(_appliedAt),
-                              style: AppTypography.strong,
+                              style: _palette.typography.strong,
                             ),
                           ),
                         ],
@@ -1110,7 +1123,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                             child: StatusChip(status: _status, compact: true),
                           ),
                           const SizedBox(width: 2),
-                          const Icon(Icons.expand_more, size: 16, color: _gray),
+                          Icon(Icons.expand_more, size: 16, color: _gray),
                         ],
                       ),
                     ),
@@ -1207,7 +1220,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _workType == type
-                            ? Colors.white
+                            ? _palette.surface
                             : Colors.transparent,
                         border: _workType == type
                             ? Border.all(color: _border)
@@ -1277,8 +1290,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   );
 
   Widget _footer() => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: AppColors.white,
+    decoration: BoxDecoration(
+      color: _palette.surface,
       border: Border(top: BorderSide(color: _border)),
     ),
     child: SafeArea(
@@ -1300,12 +1313,12 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
                             minimumSize: AppControl.target,
-                            foregroundColor: AppColors.navy,
-                            backgroundColor: AppColors.white,
-                            textStyle: AppTypography.strong.copyWith(
+                            foregroundColor: _navy,
+                            backgroundColor: _palette.surface,
+                            textStyle: _palette.typography.strong.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
-                            side: const BorderSide(color: AppColors.border),
+                            side: BorderSide(color: _border),
                           ),
                           onPressed:
                               _saving ||
@@ -1387,7 +1400,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         key: const ValueKey('S04'),
         backgroundColor: _background,
         appBar: AppBar(
-          backgroundColor: AppColors.white,
+          backgroundColor: _palette.surface,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           toolbarHeight: MediaQuery.textScalerOf(context).scale(20) > 25
@@ -1414,13 +1427,13 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                       minimumSize: const Size(48, 48),
                       maximumSize: const Size(48, 48),
                       padding: EdgeInsets.zero,
-                      side: const BorderSide(color: _border),
-                      backgroundColor: Colors.white,
+                      side: BorderSide(color: _border),
+                      backgroundColor: _palette.surface,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back,
                       color: _navy,
                       size: 20,
@@ -1435,13 +1448,13 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                     children: [
                       Text(
                         _isEditing ? 'Edit Lamaran' : 'Tambah Lamaran',
-                        style: AppTypography.section,
+                        style: _palette.typography.section,
                       ),
                       Text(
                         _isEditing
                             ? 'Perbarui informasi lamaran'
                             : 'Catat lamaran kerja atau magang baru',
-                        style: const TextStyle(fontSize: 12, color: _gray),
+                        style: _palette.typography.caption,
                       ),
                     ],
                   ),
@@ -1488,7 +1501,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                                 ),
                                 child: Text(
                                   _editingCompany ?? 'Edit lamaran',
-                                  style: AppTypography.section,
+                                  style: _palette.typography.section,
                                 ),
                               ),
                             Padding(
@@ -1505,7 +1518,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                                     const TextSpan(text: ' wajib diisi'),
                                   ],
                                 ),
-                                style: AppTypography.label,
+                                style: _palette.typography.label,
                               ),
                             ),
                             if (wide)

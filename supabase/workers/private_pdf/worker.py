@@ -1,4 +1,4 @@
-"""Trusted Batch 06A service code. There is no public ingress in this batch."""
+"""Trusted private PDF worker and Supabase transport."""
 import hashlib
 import json
 import os
@@ -30,6 +30,13 @@ class TransportStatus(WorkerFailure):
         self.status = status
 
 
+class UserAccessDenied(WorkerFailure):
+    """User JWT rejected or the requested reservation is unavailable."""
+    def __init__(self, status):
+        super().__init__("User access to PDF operation denied")
+        self.status = status
+
+
 def object_key(value):
     generation = UUID(value.removesuffix(".pdf"))
     if value != f"{generation}.pdf":
@@ -37,16 +44,18 @@ def object_key(value):
     return value
 
 
-def validate_pdf(data, content_type):
+def validate_pdf(data, content_type, *, sandbox_command=None):
     if content_type != PDF_TYPE or not 1 <= len(data) <= MAX_BYTES or not data.startswith(b"%PDF-"):
         raise InvalidPdf("Expected a bounded application/pdf payload")
 
     # An isolated interpreter does not inherit service credentials, proxy
     # configuration or Python overrides. Linux also enforces CPU and memory caps.
     child_env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+    command = sandbox_command or [sys.executable, "-I", "-B",
+                                  str(Path(__file__).with_name("parse_pdf.py"))]
     try:
         result = subprocess.run(
-            [sys.executable, "-I", "-B", str(Path(__file__).with_name("parse_pdf.py"))],
+            command,
             input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=5, env=child_env, check=False,
         )
@@ -110,11 +119,16 @@ class SupabaseTransport:
     def _user_rpc(self, name, user_jwt, **params):
         if not user_jwt:
             raise WorkerFailure("A user session is required")
-        data, _ = self._request("/rest/v1/rpc/jobtrail_pdf_" + name, method="POST",
-                                body=json.dumps(params).encode(),
-                                headers={"Content-Type": "application/json",
-                                         "Authorization": f"Bearer {user_jwt}",
-                                         "apikey": self.public_api_key})
+        try:
+            data, _ = self._request("/rest/v1/rpc/jobtrail_pdf_" + name, method="POST",
+                                    body=json.dumps(params).encode(),
+                                    headers={"Content-Type": "application/json",
+                                             "Authorization": f"Bearer {user_jwt}",
+                                             "apikey": self.public_api_key})
+        except TransportStatus as error:
+            if error.status in (401, 403):
+                raise UserAccessDenied(error.status) from None
+            raise
         return json.loads(data) if data else None
 
     def upload_owner(self, user_jwt, operation):
@@ -137,8 +151,9 @@ class SupabaseTransport:
 
 
 class PdfWorker:
-    def __init__(self, transport):
+    def __init__(self, transport, validator=validate_pdf):
         self.transport = transport
+        self.validator = validator
 
     def _candidate(self, verified_owner, operation):
         # The trusted caller supplies verified_owner from a JWT subject or
@@ -153,7 +168,7 @@ class PdfWorker:
     def transfer(self, user_jwt, operation, body, content_type):
         owner = self.transport.upload_owner(user_jwt, operation)
         if owner is None:
-            raise WorkerFailure("PDF reservation unavailable")
+            raise UserAccessDenied(404)
         candidate = self._candidate(owner, operation)
         if (content_type != PDF_TYPE or not 1 <= len(body) <= MAX_BYTES
                 or len(body) != candidate["bytes"]
@@ -163,6 +178,11 @@ class PdfWorker:
             self.transport.upload(candidate["key"], body)
         # An ambiguous upload is checked by rereading the same intent. Do not
         # upsert, change keys, or conclude an upload failed from transport error.
+        return owner
+
+    def stage_candidate(self, user_jwt, operation, body, content_type):
+        owner = self.transfer(user_jwt, operation, body, content_type)
+        return self.validate(owner, operation)
 
     def validate(self, verified_owner, operation):
         candidate = self._candidate(verified_owner, operation)
@@ -175,7 +195,7 @@ class PdfWorker:
             digest = hashlib.sha256(data).hexdigest()
             if len(data) != candidate["bytes"] or digest != candidate["sha256"]:
                 raise InvalidPdf("Stored bytes do not match reservation")
-            pages = validate_pdf(data, content_type)
+            pages = self.validator(data, content_type)
         except InvalidPdf:
             self.transport.rpc("attest", **identity, p_bytes=None, p_sha256=None,
                                p_pages=None, p_rejected=True)

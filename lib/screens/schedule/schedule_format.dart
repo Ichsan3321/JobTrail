@@ -66,6 +66,23 @@ abstract final class ScheduleFormat {
   static DateTime weekStartSunday(DateTime date) =>
       date.subtract(Duration(days: date.weekday % 7));
 
+  static int monthDistance(DateTime from, DateTime to) =>
+      (to.year - from.year) * 12 + to.month - from.month;
+
+  /// Full Sunday-start rows. Blank slots never represent selectable dates.
+  static List<DateTime?> monthSlots(DateTime date) {
+    final first = AppDates.date(date.year, date.month, 1);
+    final last = AppDates.date(date.year, date.month + 1, 0);
+    final leading = first.weekday % 7;
+    final trailing = (7 - (leading + last.day) % 7) % 7;
+    return [
+      for (var i = 0; i < leading; i++) null,
+      for (var day = 1; day <= last.day; day++)
+        AppDates.date(date.year, date.month, day),
+      for (var i = 0; i < trailing; i++) null,
+    ];
+  }
+
   static DateTime addDays(DateTime date, int days) =>
       AppDates.date(date.year, date.month, date.day + days);
 

@@ -318,7 +318,7 @@ void main() {
       expect(repo.reads, 2);
       await tester.tap(find.byTooltip('Buka menu akun'));
       await tester.pumpAndSettle();
-      expect(find.text('Akun JobTrail'), findsOneWidget);
+      expect(find.text('Akun Saya'), findsOneWidget);
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ya, keluar'));

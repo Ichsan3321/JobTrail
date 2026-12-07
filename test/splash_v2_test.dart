@@ -24,10 +24,10 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(const MaterialApp(home: SessionSplash()));
-      expect(tester.widget<AuthBrand>(find.byType(AuthBrand)).size, 32);
-      expect(find.text('Langkah kariermu'), findsOneWidget);
+      expect(tester.widget<AuthBrand>(find.byType(AuthBrand)).size, 46);
+      expect(find.text('Catatan karier personal'), findsOneWidget);
       expect(find.text('Memeriksa sesi'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

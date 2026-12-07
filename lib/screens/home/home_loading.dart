@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../widgets/app_skeleton.dart';
 
 class HomeLoading extends StatelessWidget {
@@ -13,7 +14,7 @@ class HomeLoading extends StatelessWidget {
     children: [
       DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.primaryDark,
+          color: AppPalette.of(context).primaryDark,
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Padding(

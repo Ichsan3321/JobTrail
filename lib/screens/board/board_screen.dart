@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../core/theme/app_layout.dart';
 import '../../widgets/app_button.dart';
@@ -238,7 +239,7 @@ class _BoardScreenState extends State<BoardScreen> {
                                   child: Text(
                                     '${visible.length} hasil untuk "$_query"',
                                     key: const ValueKey('board-result-count'),
-                                    style: AppTypography.label,
+                                    style: AppPalette.of(context).typography.label,
                                   ),
                                 ),
                               if (!widget.store.hasSnapshot &&
@@ -312,8 +313,10 @@ class _BoardScreenState extends State<BoardScreen> {
                           flex: 4,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: AppColors.white,
-                              border: Border.all(color: AppColors.border),
+                              color: AppPalette.of(context).white,
+                              border: Border.all(
+                                color: AppPalette.of(context).border,
+                              ),
                               borderRadius: BorderRadius.circular(
                                 AppRadius.card,
                               ),
@@ -413,7 +416,6 @@ TextStyle _jakarta(double size, FontWeight weight, Color color) => TextStyle(
 );
 
 /// Placeholder text color from Figma search field (not a GSM token).
-const _placeholderColor = Color(0xFF7A8199);
 
 class _Header extends StatelessWidget {
   const _Header({required this.onAdd});
@@ -428,11 +430,11 @@ class _Header extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Board Lamaran', style: AppTypography.section),
+            Text('Board Lamaran', style: AppPalette.of(context).typography.section),
             const SizedBox(height: 2),
             Text(
               'Pantau status setiap lamaranmu',
-              style: _jakarta(12, FontWeight.w400, AppColors.gray),
+              style: _jakarta(12, FontWeight.w400, AppPalette.of(context).gray),
             ),
           ],
         ),
@@ -457,7 +459,9 @@ class _Header extends StatelessWidget {
             onTap: onAdd,
             excludeSemantics: true,
             child: Material(
-              color: onAdd == null ? AppColors.border : AppColors.primary,
+              color: onAdd == null
+                  ? AppPalette.of(context).border
+                  : AppPalette.of(context).primary,
               borderRadius: BorderRadius.circular(AppRadius.button),
               child: InkWell(
                 key: const ValueKey('board-add'),
@@ -468,7 +472,9 @@ class _Header extends StatelessWidget {
                   height: kMinInteractiveDimension,
                   child: Icon(
                     Icons.add,
-                    color: onAdd == null ? AppColors.gray : AppColors.white,
+                    color: onAdd == null
+                        ? AppPalette.of(context).disabledText
+                        : AppPalette.of(context).onPrimary,
                     size: 22,
                   ),
                 ),
@@ -535,7 +541,7 @@ class _SearchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      borderSide: const BorderSide(color: AppColors.border),
+      borderSide: BorderSide(color: AppPalette.of(context).border),
     );
     return Row(
       children: [
@@ -545,19 +551,23 @@ class _SearchRow extends StatelessWidget {
             controller: controller,
             onChanged: onChanged,
             textInputAction: TextInputAction.search,
-            style: _jakarta(13, FontWeight.w400, AppColors.navy),
+            style: _jakarta(13, FontWeight.w400, AppPalette.of(context).navy),
             decoration: InputDecoration(
               isDense: true,
               filled: true,
-              fillColor: AppColors.white,
+              fillColor: AppPalette.of(context).white,
               hintText: MediaQuery.sizeOf(context).width < 360
                   ? 'Cari lamaran'
                   : 'Cari perusahaan atau posisi...',
-              hintStyle: _jakarta(13, FontWeight.w400, _placeholderColor),
-              prefixIcon: const Icon(
+              hintStyle: _jakarta(
+                13,
+                FontWeight.w400,
+                AppPalette.of(context).textSecondary,
+              ),
+              prefixIcon: Icon(
                 Icons.search,
                 size: 18,
-                color: AppColors.gray,
+                color: AppPalette.of(context).gray,
               ),
               prefixIconConstraints: const BoxConstraints(
                 minWidth: 39,
@@ -572,14 +582,14 @@ class _SearchRow extends StatelessWidget {
                       icon: Container(
                         width: 22,
                         height: 22,
-                        decoration: const BoxDecoration(
-                          color: AppColors.border,
+                        decoration: BoxDecoration(
+                          color: AppPalette.of(context).border,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.close,
                           size: 14,
-                          color: AppColors.navy,
+                          color: AppPalette.of(context).navy,
                         ),
                       ),
                     ),
@@ -590,7 +600,7 @@ class _SearchRow extends StatelessWidget {
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(
-                borderSide: const BorderSide(color: AppColors.primary),
+                borderSide: BorderSide(color: AppPalette.of(context).primary),
               ),
             ),
           ),
@@ -599,21 +609,29 @@ class _SearchRow extends StatelessWidget {
         Tooltip(
           message: 'Filter & Urutkan',
           child: Material(
-            color: filterActive ? AppColors.primaryLight : AppColors.white,
+            color: filterActive
+                ? AppPalette.of(context).primaryLight
+                : AppPalette.of(context).white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.button),
               side: BorderSide(
-                color: filterActive ? AppColors.primary : AppColors.border,
+                color: filterActive
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).border,
               ),
             ),
             child: InkWell(
               key: const ValueKey('board-filter'),
               borderRadius: BorderRadius.circular(AppRadius.button),
               onTap: onFilter,
-              child: const SizedBox(
+              child: SizedBox(
                 width: kMinInteractiveDimension,
                 height: kMinInteractiveDimension,
-                child: Icon(Icons.tune, size: 20, color: AppColors.navy),
+                child: Icon(
+                  Icons.tune,
+                  size: 20,
+                  color: AppPalette.of(context).navy,
+                ),
               ),
             ),
           ),
@@ -685,15 +703,21 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = active ? AppColors.white : AppColors.navy;
+    final foreground = active
+        ? AppPalette.of(context).onPrimary
+        : AppPalette.of(context).textPrimary;
     return Semantics(
       selected: active,
       button: true,
       child: Material(
-        color: active ? AppColors.primary : AppColors.white,
+        color: active
+            ? AppPalette.of(context).primary
+            : AppPalette.of(context).white,
         shape: StadiumBorder(
           side: BorderSide(
-            color: active ? AppColors.primary : AppColors.border,
+            color: active
+                ? AppPalette.of(context).primary
+                : AppPalette.of(context).border,
           ),
         ),
         child: InkWell(
@@ -756,16 +780,19 @@ class _SummaryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Daftar lamaran', style: AppTypography.section),
+                Text(
+                  'Daftar lamaran',
+                  style: AppPalette.of(context).typography.section,
+                ),
                 Text(
                   resultCount == total
                       ? '$total lamaran tercatat'
                       : '$resultCount dari $total lamaran',
-                  style: AppTypography.label,
+                  style: AppPalette.of(context).typography.label,
                 ),
                 Text(
                   '$inProcess sedang diproses · $waiting menunggu respons',
-                  style: AppTypography.caption,
+                  style: AppPalette.of(context).typography.caption,
                 ),
               ],
             ),
@@ -786,7 +813,7 @@ class _SummaryCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(sort.label, style: AppTypography.label),
+                  Text(sort.label, style: AppPalette.of(context).typography.label),
                   const Icon(Icons.expand_more, size: 18),
                 ],
               ),
@@ -843,36 +870,44 @@ class _BoardApplicationCard extends StatelessWidget {
                 children: [
                   Text(
                     application.company,
-                    style: AppTypography.label.copyWith(
+                    style: AppPalette.of(context).typography.label.copyWith(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
+                      color: AppPalette.of(context).navy,
                     ),
                   ),
                   Text(
                     application.position,
-                    style: AppTypography.body.copyWith(fontSize: 13),
+                    style: AppPalette.of(context).typography.body
+                        .copyWith(fontSize: 13),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     '${application.source} · ${_formatDate(application.appliedAt)}',
-                    style: AppTypography.label.copyWith(color: AppColors.gray),
+                    style: AppPalette.of(context).typography.label
+                        .copyWith(color: AppPalette.of(context).gray),
                   ),
                   if (agenda case final item?)
-                    Text(_formatAgenda(item), style: AppTypography.caption),
+                    Text(
+                      _formatAgenda(item),
+                      style: AppPalette.of(context).typography.caption,
+                    ),
                   if (saved)
                     Text(
                       'Baru diperbarui',
-                      style: AppTypography.label.copyWith(
-                        color: AppColors.primaryDark,
-                      ),
+                      style: AppPalette.of(context).typography.label
+                          .copyWith(color: AppPalette.of(context).primaryDark),
                     ),
                 ],
               ),
             ),
             const SizedBox(width: AppSpacing.xs, height: AppSpacing.xs),
             StatusChip(status: application.status, compact: true),
-            const Icon(Icons.chevron_right, color: AppColors.gray, size: 18),
+            Icon(
+              Icons.chevron_right,
+              color: AppPalette.of(context).gray,
+              size: 18,
+            ),
           ],
         ),
       ),
