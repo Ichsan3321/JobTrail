@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
+import '../../core/theme/app_layout.dart';
+import '../../core/theme/app_motion.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_skeleton.dart';
+import '../../widgets/app_task_overlay.dart';
+import 'document_pdf.dart';
+import 'document_reading_pane.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/app_document.dart';
@@ -9,6 +17,8 @@ import '../../widgets/input_field.dart';
 import 'document_preview_sheet.dart';
 import 'document_unload_stub.dart'
     if (dart.library.js_interop) 'document_unload_web.dart';
+
+part 'documents_v2.dart';
 
 bool _canSaveDocuments(JobTrailStore store) =>
     store.allowsLocalWrites ||
@@ -37,6 +47,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _deleteBusy = false;
   bool _formOpen = false;
   String? _unknownDeleteId;
+  String? _selectedFileId;
 
   JobTrailStore get store => widget.store;
   bool get _canWriteDocuments =>
@@ -61,6 +72,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _deleteBusy = false;
       _formOpen = false;
       _unknownDeleteId = null;
+      _selectedFileId = null;
     }
   }
 
@@ -94,6 +106,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       final documents = _visibleDocuments();
       final total = store.documents.length;
       final recovery = store.documentRecovery;
+      if (store.documentFiles case final repository?) {
+        return _buildFileWorkspace(repository, documents);
+      }
       return ListView(
         key: const ValueKey('S06'),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -101,11 +116,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           _buildHeader(total),
           if (store.isConnected &&
               store.documents.any((document) => (document.revision ?? 0) <= 0))
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
                 'Edit dan hapus tidak tersedia untuk dokumen tanpa revisi server.',
-                style: TextStyle(fontSize: 11, color: AppColors.gray),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
             ),
           if (_unknownDeleteId != null)
@@ -141,13 +159,249 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ? 'Metadata akun dari server.'
                   : 'Metadata disimpan lokal. File PDF/DOCX belum diunggah.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: AppColors.gray),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).gray,
+              ),
             ),
           ),
         ],
       );
     },
   );
+
+  Widget _buildFileWorkspace(
+    DocumentBinaryRepository repository,
+    List<AppDocument> documents,
+  ) => AppContentWidth(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = MediaQuery.sizeOf(context).width >= AppLayout.tablet;
+        final selected = documents.any((doc) => doc.id == _selectedFileId)
+            ? _selectedFileId
+            : null;
+        final catalog = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_unknownDeleteId != null)
+              _buildMutationRecovery(null)
+            else if (store.documentRecovery case final recovery?)
+              if (recovery.updateReceipt == null || !_formOpen)
+                _buildMutationRecovery(recovery),
+            TextField(
+              key: const ValueKey('documents-search'),
+              controller: _searchController,
+              onChanged: (value) => setState(() => _query = value),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Cari dokumen',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Hapus pencarian',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildCategoryFilters(),
+            const SizedBox(height: 8),
+            Expanded(
+              child: !store.hasSnapshot && store.phase == StorePhase.loading
+                  ? AppSkeleton(
+                      label: 'Memuat dokumen',
+                      visible: _ownsActiveTab,
+                      child: ListView(
+                        children: [
+                          for (var index = 0; index < 3; index++)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: AppSkeletonShape(height: 84, radius: 12),
+                            ),
+                        ],
+                      ),
+                    )
+                  : !store.hasSnapshot && store.phase == StorePhase.error
+                  ? DocumentPdfMessage(
+                      icon: Icons.cloud_off_outlined,
+                      message:
+                          store.failure?.issue.message ??
+                          'Dokumen belum dapat dimuat.',
+                      onRetry: store.refresh,
+                    )
+                  : documents.isEmpty
+                  ? ListView(
+                      children: [_buildEmptyState(store.documents.length)],
+                    )
+                  : ListView.separated(
+                      key: const PageStorageKey('documents-v2-list'),
+                      itemCount: documents.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final doc = documents[index];
+                        return _FileCatalogRow(
+                          key: ValueKey(doc.id),
+                          document: doc,
+                          repository: repository,
+                          linkCount: store.applications
+                              .where((app) => app.documentIds.contains(doc.id))
+                              .length,
+                          selected: wide && doc.id == selected,
+                          onOpen: () {
+                            setState(() => _selectedFileId = doc.id);
+                            if (!wide) _openPdf(doc.id);
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+        final header = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Dokumen Saya',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  Text(
+                    '${store.documents.length} dokumen karier',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: AppPalette.of(context).gray),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            AppButton(
+              label: wide ? 'Tambah Dokumen' : 'Tambah',
+              icon: Icons.add,
+              onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
+            ),
+          ],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            header,
+            const SizedBox(height: 12),
+            Expanded(
+              child: !wide
+                  ? catalog
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: (constraints.maxWidth * .36).clamp(
+                            276.0,
+                            400.0,
+                          ),
+                          child: catalog,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: ColoredBox(
+                              color: AppPalette.of(context).white,
+                              child: !(_ownsActiveTab && selected != null)
+                                  ? const DocumentPdfMessage(
+                                      icon: Icons.description_outlined,
+                                      message:
+                                          'Pilih dokumen untuk membaca PDF.',
+                                    )
+                                  : _reader(context, selected),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        );
+      },
+    ),
+  );
+
+  void _openPdf(String id) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    Navigator.of(context).push(
+      AppMotion.pageRoute<void>(
+        context,
+        builder: (routeContext) => Scaffold(
+          backgroundColor: AppPalette.of(context).white,
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: store,
+              builder: (context, _) => _reader(
+                context,
+                id,
+                onBack: () => Navigator.of(routeContext).maybePop(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _reader(BuildContext invocation, String id, {VoidCallback? onBack}) {
+    final activeStore = store;
+    final document = activeStore.documentById(id);
+    final repository = activeStore.documentFiles;
+    if (document == null || repository == null || !activeStore.hasSnapshot) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (onBack != null) BackButton(onPressed: onBack),
+          const Expanded(
+            child: DocumentPdfMessage(
+              icon: Icons.description_outlined,
+              message: 'Dokumen tidak tersedia.',
+            ),
+          ),
+        ],
+      );
+    }
+    return DocumentReadingPane(
+      key: ValueKey(id),
+      document: document,
+      repository: repository,
+      linked: [
+        for (final app in activeStore.applications)
+          if (app.documentIds.contains(id)) '${app.company} · ${app.position}',
+      ],
+      canWrite: _canEditDelete(id),
+      isAuthorized: (file) {
+        if (!mounted ||
+            !identical(store, activeStore) ||
+            !identical(activeStore.documentFiles, repository) ||
+            !_ownsActiveTab) {
+          return false;
+        }
+        final current = activeStore.documentById(id);
+        return current != null && repository.fileFor(current) == file;
+      },
+      onBack: onBack,
+      onEdit: () => _openDocumentForm(document, false, invocation),
+      onReplace: () => _openDocumentForm(document, true, invocation),
+      onDelete: () => _confirmDelete(document, invocation: invocation),
+    );
+  }
 
   Widget _buildHeader(int total) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
@@ -162,13 +416,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 fontFamily: AppTypography.headingFamily,
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: AppColors.navy,
+                color: AppPalette.of(context).navy,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '$total berkas tersimpan untuk lamaran',
-              style: const TextStyle(fontSize: 11, color: AppColors.gray),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).gray,
+              ),
             ),
           ],
         ),
@@ -185,7 +442,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
+              backgroundColor: AppPalette.of(context).primary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -204,11 +461,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       controller: _searchController,
       onChanged: (value) => setState(() => _query = value),
       textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 12, color: AppColors.navy),
+      style: TextStyle(fontSize: 12, color: AppPalette.of(context).navy),
       decoration: InputDecoration(
         hintText: 'Cari CV, portofolio, versi...',
-        hintStyle: const TextStyle(fontSize: 12, color: AppColors.gray),
-        prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.gray),
+        hintStyle: TextStyle(fontSize: 12, color: AppPalette.of(context).gray),
+        prefixIcon: Icon(
+          Icons.search,
+          size: 18,
+          color: AppPalette.of(context).gray,
+        ),
         suffixIcon: _query.isEmpty
             ? null
             : IconButton(
@@ -221,18 +482,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
         filled: true,
-        fillColor: AppColors.white,
+        fillColor: AppPalette.of(context).white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: AppPalette.of(context).border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: AppPalette.of(context).border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary),
+          borderSide: BorderSide(color: AppPalette.of(context).primary),
         ),
       ),
     ),
@@ -265,9 +526,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget _buildStorageSummary(int total) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     decoration: BoxDecoration(
-      color: AppColors.primaryLight,
+      color: AppPalette.of(context).primaryLight,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: AppPalette.of(context).border),
     ),
     child: Row(
       children: [
@@ -275,13 +536,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: AppPalette.of(context).white,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.folder_open_outlined,
             size: 17,
-            color: AppColors.primary,
+            color: AppPalette.of(context).primary,
           ),
         ),
         const SizedBox(width: 10),
@@ -289,12 +550,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Penyimpanan Berkas',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: AppPalette.of(context).navy,
                 ),
               ),
               const SizedBox(height: 1),
@@ -302,7 +563,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 store.isConnected
                     ? '$total metadata dokumen akun'
                     : '$total metadata dokumen tersimpan lokal',
-                style: const TextStyle(fontSize: 11, color: AppColors.gray),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
             ],
           ),
@@ -310,15 +574,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: AppPalette.of(context).white,
             borderRadius: BorderRadius.circular(AppRadius.chip),
           ),
-          child: const Text(
+          child: Text(
             'PDF/DOCX',
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.w700,
-              color: AppColors.primaryDark,
+              color: AppPalette.of(context).primaryDark,
             ),
           ),
         ),
@@ -358,7 +622,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     await showDocumentPreview(context, store: store, documentId: document.id);
   }
 
-  Future<void> _openDocumentForm([AppDocument? existing]) async {
+  Future<void> _openDocumentForm([
+    AppDocument? existing,
+    bool replace = false,
+    BuildContext? invocation,
+  ]) async {
     final activeStore = store;
     if (!_ownsActiveTab ||
         _formOpen ||
@@ -377,27 +645,44 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ? null
         : activeStore.documentRevision(current.id);
     setState(() => _formOpen = true);
-    final message = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      // Keep the form route available while a mutation is in flight.
-      // Dismiss through Back or Batal, never through a barrier/drag.
-      isDismissible: false,
-      enableDrag: false,
-      showDragHandle: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => _DocumentFormSheet(
-        document: current,
-        store: activeStore,
-        revisionAtDraftOpen: revisionAtDraftOpen,
-        isOwnerActive: () =>
-            mounted && identical(store, activeStore) && _ownsActiveTab,
-        onLateResult: (message) => _showMutationResult(activeStore, message),
-      ),
+    final v2 = activeStore.documentFiles != null;
+    final formKey = GlobalKey<_DocumentFormSheetState>();
+    final origin = invocation ?? context;
+    String? savedId;
+    final form = _DocumentFormSheet(
+      key: formKey,
+      document: current,
+      store: activeStore,
+      binary: v2,
+      replace: replace,
+      onSaved: (id) => savedId = id,
+      revisionAtDraftOpen: revisionAtDraftOpen,
+      isOwnerActive: () =>
+          mounted && identical(store, activeStore) && _ownsActiveTab,
+      onLateResult: (message) =>
+          _showMutationResult(activeStore, message, invocation),
     );
+    final message = v2
+        ? await showAppTask<String>(
+            origin,
+            canDismiss: () async {
+              await formKey.currentState?._requestClose();
+              return false;
+            },
+            builder: (_, _) => form,
+          )
+        : await showModalBottomSheet<String>(
+            context: origin,
+            isScrollControlled: true,
+            useSafeArea: true,
+            isDismissible: false,
+            enableDrag: false,
+            showDragHandle: false,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            builder: (_) => form,
+          );
     if (!mounted || !identical(store, activeStore)) return;
     setState(() => _formOpen = false);
     if (message != null) {
@@ -407,12 +692,68 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           recovery.id == current?.id) {
         activeStore.dismissDocumentRecovery(recovery);
       }
-      _showMutationResult(activeStore, message);
+      if (v2 && current == null && savedId != null) {
+        setState(() {
+          _selectedFileId = savedId;
+          if (!_visibleDocuments().any((doc) => doc.id == savedId)) {
+            _query = '';
+            _searchController.clear();
+            _selectedCategory = null;
+          }
+        });
+      }
+      if (invocation == null) {
+        _showMutationResult(activeStore, message);
+      } else if (invocation.mounted) {
+        _showMutationResult(activeStore, message, invocation);
+      }
     }
   }
 
-  Future<void> _confirmDelete(AppDocument document) async {
+  Future<bool?> _fileConfirmation(
+    BuildContext origin,
+    String title,
+    String body, {
+    required bool destructive,
+  }) => showAppTask<bool>(
+    origin,
+    placement: AppTaskPlacement.taskConfirmation,
+    dismissOnBackdrop: false,
+    builder: (context, actions) => AppTaskLayout(
+      title: title,
+      onDismiss: actions.dismiss,
+      body: Text(body),
+      footer: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (destructive)
+            AppButton(
+              label: 'Batal',
+              kind: AppButtonKind.secondary,
+              onPressed: actions.dismiss,
+            ),
+          AppButton(
+            label: destructive ? 'Hapus' : 'Mengerti',
+            kind: destructive
+                ? AppButtonKind.destructive
+                : AppButtonKind.primary,
+            onPressed: () => actions.complete(true),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _confirmDelete(
+    AppDocument document, {
+    BuildContext? invocation,
+  }) async {
+    final origin = invocation ?? context;
     final activeStore = store;
+    final v2 = activeStore.documentFiles != null;
+    void report(String message) =>
+        _showMutationResult(activeStore, message, invocation);
     if (!_ownsActiveTab || !_canEditDelete(document.id)) return;
     final current = activeStore.documentById(document.id);
     if (current == null) {
@@ -426,46 +767,64 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         .toList();
     if (linkedApplications.isNotEmpty) {
       final names = linkedApplications.map((item) => item.company).join(', ');
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Dokumen masih digunakan'),
-          content: Text(
-            'Dokumen ini masih terhubung dengan: $names. '
-            'Lepaskan referensinya melalui pengelolaan lamaran sebelum '
-            'menghapus dokumen.',
+      final reason =
+          'Dokumen ini masih terhubung dengan: $names. '
+          'Lepaskan referensinya melalui pengelolaan lamaran sebelum menghapus dokumen.';
+      if (v2) {
+        await _fileConfirmation(
+          origin,
+          'Dokumen masih digunakan',
+          reason,
+          destructive: false,
+        );
+      } else {
+        await showDialog<void>(
+          context: origin,
+          builder: (context) => AlertDialog(
+            title: const Text('Dokumen masih digunakan'),
+            content: Text(reason),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Mengerti'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Mengerti'),
-            ),
-          ],
-        ),
-      );
+        );
+      }
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hapus dokumen?'),
-        content: Text('Metadata "${current.title}" akan dihapus dari daftar.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = v2
+        ? await _fileConfirmation(
+            origin,
+            'Hapus dokumen?',
+            '“${current.title}” beserta file terlampir akan dihapus.',
+            destructive: true,
+          )
+        : await showDialog<bool>(
+            context: origin,
+            builder: (context) => AlertDialog(
+              title: const Text('Hapus dokumen?'),
+              content: Text(
+                'Metadata "${current.title}" akan dihapus dari daftar.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Hapus'),
+                ),
+              ],
+            ),
+          );
     if (!mounted ||
         !identical(store, activeStore) ||
-        ModalRoute.of(context)?.isCurrent != true ||
+        !origin.mounted ||
+        ModalRoute.of(origin)?.isCurrent != true ||
         !_ownsActiveTab ||
         confirmed != true ||
         !_canEditDelete(document.id)) {
@@ -486,7 +845,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     try {
       if (!activeStore.isConnected) {
         activeStore.deleteDocument(document.id);
-        _showMutationResult(activeStore, 'Metadata dokumen dihapus.');
+        report(v2 ? 'Dokumen dihapus.' : 'Metadata dokumen dihapus.');
         return;
       }
       if (revisionBeforeConfirm == null || revisionBeforeConfirm <= 0) return;
@@ -503,7 +862,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         );
         return;
       }
-      _showMutationResult(activeStore, 'Metadata dokumen dihapus.');
+      report(v2 ? 'Dokumen dihapus.' : 'Metadata dokumen dihapus.');
     } on RepositoryFailure catch (failure) {
       if (!mounted || !identical(store, activeStore)) return;
       if (failure.writeOutcomeUnknown) {
@@ -515,10 +874,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           'Hasil hapus belum terkonfirmasi. Muat ulang sebelum mencoba lagi.',
         );
       } else {
-        _showMutationResult(activeStore, failure.issue.message);
+        report(failure.issue.message);
       }
     } on StateError catch (error) {
-      _showMutationResult(activeStore, error.message);
+      report(error.message);
     } catch (_) {
       if (!mounted || !identical(store, activeStore)) return;
       if (activeStore.isConnected) {
@@ -622,17 +981,35 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  void _showMutationResult(JobTrailStore activeStore, String message) {
+  void _showMutationResult(
+    JobTrailStore activeStore,
+    String message, [
+    BuildContext? invocation,
+  ]) {
+    if (!mounted) return;
+    final origin = invocation ?? context;
     // IndexedStack children share the shell route and ScaffoldMessenger.
     // Suppress late feedback outside Documents; never notify the destination.
-    if (!mounted ||
-        !identical(store, activeStore) ||
+    if (!identical(store, activeStore) ||
         (activeStore.isConnected && !activeStore.hasSnapshot) ||
         !_ownsActiveTab ||
-        ModalRoute.of(context)?.isCurrent != true) {
+        !origin.mounted ||
+        ModalRoute.of(origin)?.isCurrent != true) {
       return;
     }
-    _showMessage(message);
+    if (invocation != null && activeStore.documentFiles != null) {
+      ScaffoldMessenger.of(origin)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+          ),
+        );
+    } else {
+      _showMessage(message);
+    }
   }
 
   void _showMessage(String message) {
@@ -671,10 +1048,14 @@ class _FilterChip extends StatelessWidget {
             heightFactor: 1,
             child: Ink(
               decoration: ShapeDecoration(
-                color: selected ? AppColors.primary : AppColors.white,
+                color: selected
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).white,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: selected ? AppColors.primary : AppColors.border,
+                    color: selected
+                        ? AppPalette.of(context).primary
+                        : AppPalette.of(context).border,
                   ),
                 ),
               ),
@@ -688,7 +1069,9 @@ class _FilterChip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: selected ? AppColors.white : AppColors.gray,
+                    color: selected
+                        ? AppPalette.of(context).onPrimary
+                        : AppPalette.of(context).textSecondary,
                   ),
                 ),
               ),
@@ -716,22 +1099,22 @@ class _DocumentCard extends StatelessWidget {
   final bool allowWrites;
   final bool allowEdits;
 
-  Color get _iconBackground => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primaryLight,
-    DocumentCategory.portfolio => AppColors.peachTint,
+  Color _iconBackground(AppPalette palette) => switch (document.category) {
+    DocumentCategory.cvResume => palette.primaryContainer,
+    DocumentCategory.portfolio => palette.warningContainer,
   };
 
-  Color get _iconColor => switch (document.category) {
-    DocumentCategory.cvResume => AppColors.primary,
-    DocumentCategory.portfolio => const Color(0xFFFF9A55),
+  Color _iconColor(AppPalette palette) => switch (document.category) {
+    DocumentCategory.cvResume => palette.onPrimaryContainer,
+    DocumentCategory.portfolio => palette.warning,
   };
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.white,
+    color: AppPalette.of(context).white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: AppPalette.of(context).border),
     ),
     child: InkWell(
       onTap: onTap,
@@ -748,13 +1131,13 @@ class _DocumentCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: _iconBackground,
+                    color: _iconBackground(AppPalette.of(context)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     Icons.description_outlined,
                     size: 20,
-                    color: _iconColor,
+                    color: _iconColor(AppPalette.of(context)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -769,16 +1152,16 @@ class _DocumentCard extends StatelessWidget {
                           key: ValueKey('document-title-${document.id}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.navy,
+                            color: AppPalette.of(context).navy,
                           ),
                         ),
                         const SizedBox(height: 5),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
+                            color: AppPalette.of(context).surfaceContainer,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Padding(
@@ -788,10 +1171,10 @@ class _DocumentCard extends StatelessWidget {
                             ),
                             child: Text(
                               'v${document.version}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.gray,
+                                color: AppPalette.of(context).gray,
                               ),
                             ),
                           ),
@@ -801,9 +1184,9 @@ class _DocumentCard extends StatelessWidget {
                           document.fileName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.gray,
+                            color: AppPalette.of(context).gray,
                           ),
                         ),
                       ],
@@ -814,10 +1197,10 @@ class _DocumentCard extends StatelessWidget {
                   key: ValueKey('document-menu-${document.id}'),
                   tooltip: 'Aksi dokumen',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert,
                     size: 20,
-                    color: AppColors.gray,
+                    color: AppPalette.of(context).gray,
                   ),
                   onSelected: onAction,
                   itemBuilder: (context) => [
@@ -840,7 +1223,7 @@ class _DocumentCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Divider(height: 1, color: AppPalette.of(context).outlineVariant),
             const SizedBox(height: 10),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -853,22 +1236,25 @@ class _DocumentCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
+                    color: AppPalette.of(context).primaryLight,
                     borderRadius: BorderRadius.circular(AppRadius.chip),
                   ),
                   child: Text(
                     document.category.label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
+                      color: AppPalette.of(context).primaryDark,
                     ),
                   ),
                 ),
                 Text(
                   formatDocumentDate(document.updatedAt),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(fontSize: 10, color: AppColors.gray),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: AppPalette.of(context).gray,
+                  ),
                 ),
               ],
             ),
@@ -883,7 +1269,11 @@ enum _DocumentAction { preview, edit, delete }
 
 class _DocumentFormSheet extends StatefulWidget {
   const _DocumentFormSheet({
+    super.key,
     this.document,
+    required this.binary,
+    required this.replace,
+    required this.onSaved,
     required this.store,
     required this.onLateResult,
     required this.revisionAtDraftOpen,
@@ -891,6 +1281,9 @@ class _DocumentFormSheet extends StatefulWidget {
   });
 
   final AppDocument? document;
+  final bool binary;
+  final bool replace;
+  final ValueChanged<String> onSaved;
   final JobTrailStore store;
   final ValueChanged<String> onLateResult;
   final int? revisionAtDraftOpen;
@@ -909,11 +1302,18 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   late DocumentCategory _category;
   String? _saveError;
   bool _saving = false;
+  bool _fileBusy = false;
+  bool _previewing = false;
+  String? _fileError;
+  PdfSelection? _pdf;
   bool _committed = false;
   bool _needsReview = false;
   String? _createId;
   String? _committedId;
   AppDocument? _pendingCreate;
+  String? _pdfRecoveryId;
+  bool _canResumePdf = false;
+  String? _pdfProgress;
   bool _seenPendingCreate = false;
   bool _confirmingDiscard = false;
   bool _accountRecovery = false;
@@ -931,7 +1331,13 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
           (store.isConnected &&
               (widget.revisionAtDraftOpen ?? 0) > 0 &&
               (store.documentRevision(widget.document!.id) ?? 0) > 0));
-  bool get _lockFields => _saving || _committed || _pendingCreate != null;
+  bool get _lockFields =>
+      _saving ||
+      _fileBusy ||
+      _committed ||
+      _pendingCreate != null ||
+      _pdfRecoveryId != null;
+  bool get _requiresPdf => widget.binary && (_creating || widget.replace);
   bool get _routeCurrent =>
       mounted &&
       widget.isOwnerActive() &&
@@ -959,9 +1365,14 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
           _recoveringAccount &&
           ModalRoute.of(context)?.isActive == true);
 
-  String get _successMessage => _creating
-      ? 'Metadata dokumen ditambahkan.'
-      : 'Metadata dokumen diperbarui.';
+  String get _successMessage {
+    if (widget.binary && (_pdf != null || _pdfRecoveryId != null)) {
+      return widget.replace ? 'File PDF diganti.' : 'Dokumen disimpan.';
+    }
+    return _creating
+        ? 'Metadata dokumen ditambahkan.'
+        : 'Metadata dokumen diperbarui.';
+  }
 
   @override
   void initState() {
@@ -974,6 +1385,17 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     );
     _notesController = TextEditingController(text: document?.notes ?? '');
     _category = document?.category ?? DocumentCategory.cvResume;
+    final pendingPdf = store.cloudDocumentFiles?.pendingPdfOperation;
+    if (pendingPdf != null && pendingPdf.targetDocumentId == document?.id) {
+      _pdfRecoveryId = pendingPdf.operationId;
+      _titleController.text = pendingPdf.draft.title;
+      _category = pendingPdf.draft.category;
+      _fileNameController.text = pendingPdf.selection.name;
+      _versionController.text = pendingPdf.draft.version;
+      _notesController.text = pendingPdf.draft.notes;
+      _pdf = pendingPdf.selection;
+      _saveError = 'Hasil simpan PDF belum terkonfirmasi. Periksa server sebelum meneruskan.';
+    }
     _draftChanges = Listenable.merge([
       store,
       _titleController,
@@ -1008,7 +1430,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   bool get _dirty {
     final original = widget.document;
     return !_committed &&
-        (_pendingCreate != null ||
+        (_pdf != null ||
+            _pendingCreate != null ||
+            _pdfRecoveryId != null ||
             _needsReview ||
             _titleController.text != (original?.title ?? '') ||
             _fileNameController.text != (original?.fileName ?? '') ||
@@ -1018,9 +1442,22 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   }
 
   Future<void> _requestClose() async {
-    if (_saving || _confirmingDiscard || !_canManageCurrentSheet) return;
+    if (_saving || _fileBusy || !_canManageCurrentSheet) return;
+    if (widget.binary && (_previewing || _confirmingDiscard)) {
+      setState(() {
+        _previewing = false;
+        _confirmingDiscard = false;
+      });
+      return;
+    }
+    if (_confirmingDiscard) return;
     if (!_dirty) {
       Navigator.pop(context);
+      return;
+    }
+    if (widget.binary) {
+      FocusScope.of(context).unfocus();
+      setState(() => _confirmingDiscard = true);
       return;
     }
     _confirmingDiscard = true;
@@ -1062,14 +1499,172 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _draftChanges,
-    builder: (context, _) => PopScope<String>(
-      canPop: !_saving && !_dirty,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && !_saving) _requestClose();
-      },
-      child: _buildForm(context),
-    ),
+    builder: (context, _) => widget.binary
+        ? _buildBinaryTask(context)
+        : PopScope<String>(
+            canPop: !_saving && !_dirty,
+            onPopInvokedWithResult: (didPop, result) {
+              if (!didPop && !_saving) _requestClose();
+            },
+            child: _buildForm(context),
+          ),
   );
+
+  Widget _buildBinaryTask(BuildContext context) {
+    if (_confirmingDiscard) {
+      return AppTaskLayout(
+        title: 'Buang perubahan?',
+        onDismiss: _requestClose,
+        body: Text(
+          _pdfRecoveryId != null
+              ? 'Hasil simpan belum terkonfirmasi. Buka formulir yang sama untuk memeriksa server dalam sesi ini.'
+              : _pendingCreate != null || _needsReview
+              ? 'Hasil simpan belum terkonfirmasi. Periksa daftar setelah menutup draft.'
+              : 'Isian dan pilihan PDF yang belum disimpan akan hilang.',
+        ),
+        footer: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            AppButton(
+              label: 'Lanjut mengedit',
+              kind: AppButtonKind.secondary,
+              onPressed: _requestClose,
+            ),
+            AppButton(
+              label: 'Buang perubahan',
+              kind: AppButtonKind.destructive,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_previewing && _pdf != null && !_recoveringAccount) {
+      final file = _pdf!;
+      return Column(
+        children: [
+          ListTile(
+            leading: IconButton(
+              tooltip: 'Kembali ke formulir',
+              onPressed: _requestClose,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            title: const Text('Pratinjau sebelum simpan'),
+            subtitle: Text(file.name),
+          ),
+          Expanded(
+            child: DocumentPdf(key: ValueKey(file), bytes: file.bytes),
+          ),
+        ],
+      );
+    }
+    return SizedBox(width: double.infinity, child: _buildForm(context));
+  }
+
+  Future<void> _pickPdf() async {
+    if (_lockFields || _recoveringAccount || !_routeCurrent) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _fileBusy = true;
+      _fileError = null;
+    });
+    try {
+      final selected = await pickDocumentPdf();
+      if (!_routeCurrent || _recoveringAccount || selected == null) return;
+      setState(() {
+        _pdf = selected;
+        _fileNameController.text = selected.name;
+      });
+    } on FormatException catch (error) {
+      if (_routeCurrent) setState(() => _fileError = error.message);
+    } catch (_) {
+      if (_routeCurrent) {
+        setState(
+          () => _fileError = 'File tidak dapat dibaca. Pilih ulang PDF.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _fileBusy = false);
+    }
+  }
+
+  Widget _buildFileChoice() {
+    final file = _pdf;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('File PDF', style: TextStyle(fontWeight: FontWeight.w700)),
+        if (file == null)
+          Text(
+            widget.replace
+                ? 'File lama tetap tersedia hingga penggantian tersimpan.'
+                : 'PDF hingga 10 MB.',
+          ),
+        if (file != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: DocumentThumbnail(
+                    key: ValueKey(file),
+                    read: () async => file.bytes,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(file.name),
+                      Text('PDF · ${pdfSize(file.bytes.length)}'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Wrap(
+          spacing: 8,
+          children: [
+            AppButton(
+              label: file == null ? 'Pilih PDF' : 'Pilih ulang',
+              kind: AppButtonKind.secondary,
+              icon: Icons.attach_file,
+              loadingLabel: _fileBusy ? 'Memeriksa PDF' : null,
+              onPressed: _lockFields ? null : _pickPdf,
+            ),
+            if (file != null) ...[
+              TextButton(
+                onPressed: () {
+                  FocusScope.of(context).unfocus();
+                  setState(() => _previewing = true);
+                },
+                child: const Text('Pratinjau PDF'),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _pdf = null;
+                  _fileError = null;
+                  _fileNameController.text = widget.document?.fileName ?? '';
+                }),
+                child: const Text('Lepas pilihan'),
+              ),
+            ],
+          ],
+        ),
+        if (_fileError case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(color: AppPalette.of(context).error),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _buildForm(BuildContext context) => SafeArea(
     top: false,
@@ -1092,24 +1687,37 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: AppPalette.of(context).border,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
               const SizedBox(height: 18),
               Text(
-                widget.document == null ? 'Tambah Dokumen' : 'Edit Metadata',
-                style: const TextStyle(
+                widget.replace
+                    ? 'Ganti file PDF'
+                    : widget.document == null
+                    ? 'Tambah Dokumen'
+                    : widget.binary
+                    ? 'Edit informasi'
+                    : 'Edit Metadata',
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: AppPalette.of(context).navy,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Isi informasi dokumen. File aslinya belum diunggah.',
-                style: TextStyle(fontSize: 12, color: AppColors.gray),
+              Text(
+                store.cloudDocumentFiles != null
+                    ? 'PDF disimpan secara privat setelah diperiksa oleh server.'
+                    : widget.binary
+                    ? 'Dokumen tersimpan selama sesi lokal ini.'
+                    : 'Isi informasi dokumen. File aslinya belum diunggah.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppPalette.of(context).gray,
+                ),
               ),
               const SizedBox(height: 18),
               AbsorbPointer(
@@ -1143,11 +1751,14 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                         },
                       ),
                       const SizedBox(height: 12),
-                      InputField(
-                        label: 'Nama file',
-                        controller: _fileNameController,
-                        validator: _requiredValidator,
-                      ),
+                      if (_requiresPdf)
+                        _buildFileChoice()
+                      else if (!widget.binary)
+                        InputField(
+                          label: 'Nama file',
+                          controller: _fileNameController,
+                          validator: _requiredValidator,
+                        ),
                       const SizedBox(height: 12),
                       InputField(
                         label: 'Versi',
@@ -1178,27 +1789,54 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
                 ),
                 const SizedBox(height: 8),
               ],
+              if (_pdfProgress case final progress?) ...[
+                Semantics(liveRegion: true, child: Text(progress)),
+                if (!AppMotion.reduce(context)) ...[
+                  const SizedBox(height: 4),
+                  const ExcludeSemantics(child: LinearProgressIndicator()),
+                ],
+                const SizedBox(height: 8),
+              ],
               if (_needsReview && !_creating && store.isConnected)
                 _buildServerReview(),
+              if (_pdfRecoveryId != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    key: const ValueKey('document-pdf-check'),
+                    onPressed: _saving || store.isRefreshing || store.isMutating
+                        ? null
+                        : () => _recoverPdf(resume: false),
+                    child: const Text('Periksa server'),
+                  ),
+                ),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   key: const ValueKey('document-form-save'),
                   onPressed:
                       _saving ||
+                          _fileBusy ||
                           _committed ||
                           _needsReview ||
                           _recoveringAccount ||
-                          !_canSubmit
+                          !_canSubmit ||
+                          (_pdfRecoveryId != null && !_canResumePdf)
                       ? null
+                      : _pdfRecoveryId != null
+                      ? () => _recoverPdf(resume: true)
                       : _save,
                   child: Text(
                     _saving
                         ? 'Memproses...'
+                        : _pdfRecoveryId != null
+                        ? 'Lanjutkan simpan PDF'
                         : _pendingCreate != null
                         ? 'Coba Simpan Lagi'
+                        : widget.replace
+                        ? 'Simpan pengganti'
                         : _creating
-                        ? 'Simpan Metadata'
+                        ? (widget.binary ? 'Simpan dokumen' : 'Simpan Metadata')
                         : 'Simpan Perubahan',
                   ),
                 ),
@@ -1340,8 +1978,103 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
       : 'Metadata sudah disimpan di server, tetapi revisi terbaru '
             'belum terlihat. Coba muat ulang.';
 
+  Future<void> _recoverPdf({required bool resume}) async {
+    final operation = _pdfRecoveryId;
+    if (operation == null || _saving || !_canManageCurrentSheet) return;
+    final successMessage = _successMessage;
+    final onLateResult = widget.onLateResult;
+    final activeStore = store;
+    setState(() {
+      _saving = true;
+      _canResumePdf = false;
+      _pdfProgress = resume ? 'Meneruskan penyimpanan PDF…' : 'Memeriksa hasil di server…';
+    });
+    try {
+      if (resume) {
+        final result = await activeStore.resumePdfOperation(operation);
+        _finishSave(result, successMessage, onLateResult);
+        return;
+      }
+      final checked = await activeStore.checkPdfOperation(operation);
+      if (checked.receipt.receipt case final receipt?) {
+        _finishSave(
+          CommittedMutation(receipt, snapshotCurrent: checked.snapshotCurrent),
+          successMessage,
+          onLateResult,
+        );
+      } else if (_canManageActiveSheet) {
+        setState(() {
+          _canResumePdf = checked.receipt.canResume;
+          _saveError = _canResumePdf
+              ? 'Server belum mengonfirmasi penyimpanan. Lanjutkan dengan operasi yang sama.'
+              : 'Hasil masih diperiksa. Coba periksa server kembali.';
+        });
+      }
+    } on RepositoryFailure catch (error) {
+      if (!_canManageActiveSheet) return;
+      final stillPending =
+          activeStore.cloudDocumentFiles?.pendingPdfOperation?.operationId ==
+              operation ||
+          error is PdfOperationUncertain ||
+          error.issue == RepositoryIssue.authentication;
+      setState(() {
+        _pdfRecoveryId = stillPending ? operation : null;
+        _needsReview =
+            error.issue == RepositoryIssue.revisionConflict ||
+            error.issue == RepositoryIssue.createConflict ||
+            error.issue == RepositoryIssue.unavailable;
+        _saveError = error.issue.message;
+      });
+    } finally {
+      _clearSaveProgress();
+    }
+  }
+
+  void _clearSaveProgress() {
+    if (!_canManageActiveSheet) return;
+    setState(() {
+      _saving = false;
+      _pdfProgress = null;
+    });
+  }
+
+  void _finishSave(
+    CommittedMutation<DocumentReceipt> result,
+    String successMessage,
+    ValueChanged<String> onLateResult,
+  ) {
+    final binary = _pdf != null || _pdfRecoveryId != null;
+    final message = !result.snapshotCurrent
+        ? binary
+              ? 'Dokumen sudah disimpan di server, tetapi data terbaru belum dapat dimuat. Muat ulang data.'
+              : 'Metadata sudah disimpan di server, tetapi data terbaru belum dapat dimuat. Muat ulang data, jangan simpan ulang.'
+        : !_confirmedDocumentVisible(result.receipt.id)
+        ? _incompleteReceiptMessage(result.receipt.id)
+        : successMessage;
+    if (!_canManageActiveSheet) {
+      onLateResult(message);
+      return;
+    }
+    widget.onSaved(result.receipt.id);
+    setState(() {
+      _accountRecovery |= _authSnapshotLost;
+      _committed = true;
+      _committedId = result.receipt.id;
+      _pendingCreate = null;
+      _pdfRecoveryId = null;
+      _saveError = message;
+    });
+    if (result.snapshotCurrent &&
+        _confirmedDocumentVisible(result.receipt.id) &&
+        _routeCurrent) {
+      Navigator.pop(context, successMessage);
+    }
+  }
+
   Future<void> _save() async {
     if (_saving ||
+        _fileBusy ||
+        _pdfRecoveryId != null ||
         _committed ||
         _needsReview ||
         _recoveringAccount ||
@@ -1349,7 +2082,12 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         !_canSubmit) {
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    final valid = _formKey.currentState!.validate();
+    if (_requiresPdf && _pdf == null) {
+      setState(() => _fileError = 'Pilih file PDF sebelum menyimpan.');
+      return;
+    }
+    if (!valid) return;
     final original = widget.document;
     if (original != null &&
         (!_sameDocument(store.documentById(original.id), original) ||
@@ -1389,6 +2127,9 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     setState(() {
       _saving = true;
       _saveError = null;
+      if (store.cloudDocumentFiles != null && _pdf != null) {
+        _pdfProgress = 'Mengunggah dan memeriksa PDF…';
+      }
     });
     // Capture before awaiting: the form can be disposed by showTab().
     final onLateResult = widget.onLateResult;
@@ -1405,31 +2146,21 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         item,
         creating ? SaveMode.create : SaveMode.update,
         expectedRevision: creating ? null : widget.revisionAtDraftOpen,
+        pdf: _pdf,
       );
-      final message = !result.snapshotCurrent
-          ? 'Metadata sudah disimpan di server, tetapi data terbaru '
-                'belum dapat dimuat. Muat ulang data, jangan simpan ulang.'
-          : !_confirmedDocumentVisible(result.receipt.id)
-          ? _incompleteReceiptMessage(result.receipt.id)
-          : successMessage;
+      _finishSave(result, successMessage, onLateResult);
+    } on PdfOperationUncertain catch (error) {
+      const message =
+          'Hasil simpan PDF belum terkonfirmasi. Periksa server sebelum meneruskan.';
       if (!_canManageActiveSheet) {
         onLateResult(message);
         return;
       }
-      // A receipt proves the write committed; never submit this intent again.
       setState(() {
-        _accountRecovery |= _authSnapshotLost;
-        _committed = true;
-        _committedId = result.receipt.id;
-        _pendingCreate = null;
+        _pdfRecoveryId = error.operationId;
+        _canResumePdf = false;
         _saveError = message;
       });
-      if (result.snapshotCurrent &&
-          _confirmedDocumentVisible(result.receipt.id) &&
-          _routeCurrent) {
-        if (!mounted) return;
-        Navigator.pop(context, _successMessage);
-      }
     } on RepositoryFailure catch (error) {
       if (!_canManageActiveSheet) {
         if (error.issue != RepositoryIssue.authentication) {
@@ -1493,7 +2224,7 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         onLateResult(RepositoryIssue.unexpected.message);
       }
     } finally {
-      if (_canManageActiveSheet) setState(() => _saving = false);
+      _clearSaveProgress();
     }
   }
 }

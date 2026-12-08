@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/widgets/app_task_overlay.dart';
 
 void main() {
   testWidgets('weekday labels fit their goal controls on small screens', (
@@ -38,7 +39,7 @@ void main() {
           label,
           72,
           scrollable: find.descendant(
-            of: find.byType(BottomSheet),
+            of: find.byType(AppTaskLayout),
             matching: find.byType(Scrollable),
           ),
         );
@@ -70,6 +71,8 @@ void main() {
         label: 'Detail target mingguan',
         value: '0 dari 8 lamaran, 0,0%. Streak 3 minggu.',
         isButton: true,
+        isFocusable: true,
+        hasFocusAction: true,
         hasTapAction: true,
       ),
     );

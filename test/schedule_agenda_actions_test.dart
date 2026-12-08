@@ -229,7 +229,11 @@ Future<JobTrailStore> _openBackend(
   if (load) await store.refresh();
   await tester.pumpWidget(JobTrailApp(showAuthentication: false, store: store));
   await tester.tap(_key('nav-schedule'));
-  await tester.pumpAndSettle();
+  if (load) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return store;
 }
 
@@ -309,7 +313,9 @@ void main() {
           matching: find.byType(Scrollable),
         ),
       );
-      await tester.tap(find.text('Nusa Digital · UI/UX Designer Intern'));
+      await tester.ensureVisible(_key('agenda-agenda-nusa'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('agenda-agenda-nusa'));
       await tester.pumpAndSettle();
       expect(_key('add-agenda-sheet'), findsNothing);
       expect(_key('agenda-delete-dialog'), findsNothing);
@@ -647,7 +653,7 @@ void main() {
       expect(tester.widget<InkWell>(_key('schedule-add')).onTap, isNotNull);
       expect(
         tester.widget<Material>(_key('schedule-add-surface')).color,
-        AppColors.primary,
+        AppColors.primaryDark,
       );
       expect(
         tester.widget<Icon>(_key('schedule-add-icon')).color,
@@ -673,7 +679,7 @@ void main() {
       await _openMock(tester);
       expect(
         tester.widget<Material>(_key('schedule-add-surface')).color,
-        AppColors.primary,
+        AppColors.primaryDark,
       );
       expect(find.byTooltip('Tambah agenda'), findsOneWidget);
       expect(

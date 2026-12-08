@@ -39,7 +39,10 @@ Future<void> openStatusSheet(WidgetTester tester) async {
 }
 
 Future<void> openDeleteDialog(WidgetTester tester) async {
-  await tester.tap(find.text('Hapus Lamaran'));
+  final action = find.byKey(const ValueKey('detail-delete'));
+  await tester.ensureVisible(action);
+  await tester.pumpAndSettle();
+  await tester.tap(action);
   await tester.pumpAndSettle();
 }
 
@@ -181,6 +184,8 @@ void main() {
             tester.getRect(find.text('Belum ada catatan.')).bottom,
             lessThan(tester.getTopLeft(statusButton).dy),
           );
+          await tester.ensureVisible(deleteButton);
+          await tester.pumpAndSettle();
           expect(deleteButton.hitTestable(), findsOneWidget);
           await openStatusSheet(tester);
           expect(find.text('Simpan Status').hitTestable(), findsOneWidget);
@@ -188,7 +193,7 @@ void main() {
             statusOption(RecruitmentStatus.rejected),
             140,
             scrollable: find.descendant(
-              of: find.byType(BottomSheet),
+              of: find.byKey(const ValueKey('detail-status-task')),
               matching: find.byType(Scrollable),
             ),
           );
@@ -316,7 +321,10 @@ void main() {
       await openDeleteDialog(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        find.byKey(const ValueKey('detail-delete-confirmation')),
+        findsNothing,
+      );
       expect(store.applicationById(id), same(application));
       expect(store.agendasFor(id), agendas);
       expect(store.historyFor(id), history);
@@ -340,7 +348,10 @@ void main() {
       openDialog();
       openDialog();
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('detail-delete-confirmation')),
+        findsOneWidget,
+      );
       final confirm = tester
           .widget<FilledButton>(deleteConfirmation())
           .onPressed!;
@@ -358,7 +369,10 @@ void main() {
       expect(store.applicationById('app-lentera'), isNotNull);
       expect(find.byKey(const ValueKey('S02')), findsOneWidget);
       expect(find.text('Nusa Digital'), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        find.byKey(const ValueKey('detail-delete-confirmation')),
+        findsNothing,
+      );
     },
   );
 

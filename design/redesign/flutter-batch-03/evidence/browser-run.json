@@ -1,0 +1,86 @@
+{
+  "profiles": [
+    {
+      "name": "320",
+      "width": 320,
+      "height": 852,
+      "screenshots": [
+        "320-board.png",
+        "320-detail.png",
+        "320-edit.png"
+      ],
+      "checkpoints": [
+        "board",
+        "detail",
+        "edit"
+      ]
+    },
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-board.png",
+        "393-filter.png",
+        "393-filtered.png",
+        "393-preview.png",
+        "393-detail.png",
+        "393-status.png",
+        "393-edit.png",
+        "393-discard.png",
+        "393-status-updated.png",
+        "393-add.png",
+        "393-validation.png",
+        "393-saved-reveal.png"
+      ],
+      "checkpoints": [
+        "board",
+        "filter",
+        "filtered",
+        "preview",
+        "detail",
+        "status",
+        "edit",
+        "discard",
+        "status-updated",
+        "add",
+        "validation",
+        "saved-reveal"
+      ]
+    },
+    {
+      "name": "768",
+      "width": 768,
+      "height": 900,
+      "screenshots": [
+        "768-board.png",
+        "768-detail.png",
+        "768-edit.png"
+      ],
+      "checkpoints": [
+        "board",
+        "detail",
+        "edit"
+      ]
+    },
+    {
+      "name": "1440",
+      "width": 1440,
+      "height": 900,
+      "screenshots": [
+        "1440-board.png",
+        "1440-detail.png",
+        "1440-edit.png"
+      ],
+      "checkpoints": [
+        "board",
+        "detail",
+        "edit"
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.108"
+}

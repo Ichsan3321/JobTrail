@@ -65,16 +65,8 @@ Future<void> _triggerAccountRefresh(WidgetTester tester) async {
   await _openStatistics(tester);
 }
 
-String _summaryValue(WidgetTester tester, String id) => tester
-    .widget<Text>(
-      find
-          .descendant(
-            of: find.byKey(ValueKey('statistics-summary-$id')),
-            matching: find.byType(Text),
-          )
-          .first,
-    )
-    .data!;
+String _summaryValue(WidgetTester tester, String id) =>
+    tester.widget<Text>(find.byKey(ValueKey('statistics-value-$id'))).data!;
 
 void main() {
   testWidgets('empty connected snapshot shows empty state with no demo data', (
@@ -442,7 +434,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Home displays 6-week streak.
-      expect(find.text('Streak · 6 minggu'), findsOneWidget);
+      expect(find.text('Streak 6 minggu'), findsOneWidget);
 
       await _openStatistics(tester);
       final statsScroll = find
@@ -489,7 +481,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('nav-home')));
       await tester.pumpAndSettle();
-      expect(find.text('Streak · 2 minggu'), findsOneWidget);
+      expect(find.text('Streak 2 minggu'), findsOneWidget);
     },
   );
 
@@ -553,7 +545,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nav-home')));
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
   });
 
   testWidgets('empty period retains recorded activity from the full account', (
@@ -571,7 +563,7 @@ void main() {
     final repo = FakeJobTrailRepository(() => current);
     await mount(tester, TestSession(), (_) => repo);
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
 
     await _openStatistics(tester);
     await _selectPeriod(tester, '1 Bulan Terakhir');

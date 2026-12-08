@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
 import 'package:jobtrail/screens/auth/auth_brand.dart';
 import 'package:jobtrail/screens/auth/auth_provider.dart';
-import 'package:jobtrail/screens/auth/cinematic_splash.dart';
+import 'package:jobtrail/screens/auth/session_splash.dart';
 
 import 'auth_test.dart' show input, launch, tapText, PendingProvider;
 
@@ -72,7 +72,10 @@ void main() {
     provider.holdRestore = false;
     await tapText(tester, 'Coba lagi');
     expect(provider.restores, 2);
-    expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+      findsOneWidget,
+    );
     // A late result from the timed-out check must not open Home.
     provider.pendingRestore.complete(true);
     await tester.pumpAndSettle();
@@ -92,7 +95,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(second.restores, 1);
     expect(home, findsNothing);
-    expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+      findsOneWidget,
+    );
   });
 
   for (final established in [false, true]) {
@@ -207,7 +213,7 @@ void main() {
     await input(tester, 'confirm', '  password123  ');
     await tapText(tester, 'Buat Akun');
     expect(provider.received, ['QA User', 'qa@example.com', '  password123  ']);
-    expect(find.text('Mulai langkah barumu'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Buat Akun'), findsOneWidget);
     await tapText(tester, 'Pratinjau pengembangan: verifikasi email');
     await tapText(tester, 'Kirim Ulang Email');
     expect(provider.calls, 1);
@@ -257,72 +263,52 @@ void main() {
       await tapText(tester, link);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+        findsOneWidget,
+      );
     }
   });
 
-  testWidgets('enabling reduced motion mid-splash completes once', (
+  testWidgets('changing reduced motion keeps pending session gated once', (
     tester,
   ) async {
-    var completions = 0;
-    await tester.pumpWidget(
-      MaterialApp(home: CinematicSplash(onComplete: () => completions++)),
-    );
-    await tester.pump(const Duration(milliseconds: 400));
+    final provider = AuditProvider()..holdRestore = true;
+    await tester.pumpWidget(JobTrailApp(authProvider: provider));
+    expect(find.byType(SessionSplash), findsOneWidget);
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    expect(find.byType(SessionSplash), findsOneWidget);
+    expect(home, findsNothing);
+    expect(provider.restores, 1);
+    provider.pendingRestore.complete(false);
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 3));
-    expect(completions, 1);
+    expect(find.byType(SessionSplash), findsNothing);
+    expect(
+      find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'splash V2 matches storyboard mark sizes and positions at phase anchors',
-    (tester) async {
-      tester.view.physicalSize = const Size(393, 852);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      var completed = 0;
-      await tester.pumpWidget(
-        MaterialApp(home: CinematicSplash(onComplete: () => completed++)),
-      );
-      await tester.pump();
-      final mark = find.byType(AuthBrand);
-      expect(tester.widget<AuthBrand>(mark).size, 52);
-      for (final anchor in [
-        (500, 92.0, 245.0),
-        (800, 148.0, 223.0),
-        (900, 148.0, 217.0),
-      ]) {
-        await tester.pump(Duration(milliseconds: anchor.$1));
-        expect(tester.widget<AuthBrand>(mark).size, closeTo(anchor.$2, .01));
-        expect(tester.getTopLeft(mark).dy, closeTo(anchor.$3, .01));
-        expect(completed, 0);
-      }
-      await tester.pump(const Duration(milliseconds: 451));
-      expect(completed, 1);
-    },
-  );
-
-  testWidgets(
-    'startup honors reduced motion without waiting for the cinematic duration',
-    (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await tester.pumpWidget(const JobTrailApp());
-      await tester.pump();
-      await tester.pump();
-      expect(find.byType(CinematicSplash), findsNothing);
-      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
-      expect(home, findsNothing);
-    },
-  );
+  testWidgets('startup honors reduced motion after session resolution', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(const JobTrailApp());
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SessionSplash), findsNothing);
+    expect(
+      find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+      findsOneWidget,
+    );
+    expect(home, findsNothing);
+  });
 
   for (final size in [const Size(393, 852), const Size(320, 640)]) {
     for (final scale in [1.0, 2.0]) {
@@ -405,7 +391,10 @@ void main() {
           await tapText(tester, 'Simulasi buka link reset dari email');
           await checkPage();
           await tapText(tester, 'Kembali ke Login');
-          expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
+          expect(
+            find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+            findsOneWidget,
+          );
         } finally {
           semantics.dispose();
         }

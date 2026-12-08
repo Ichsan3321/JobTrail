@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../models/agenda.dart';
 import '../models/app_document.dart';
@@ -17,6 +18,7 @@ class JobTrailSnapshot {
     required Iterable<StatusHistory> history,
     required Map<String, int> applicationRevisions,
     this.hasEntityRevisions = false,
+    this.hasCompanyIdentity = false,
   }) : applications = List.unmodifiable(applications),
        agendas = List.unmodifiable(agendas),
        documents = List.unmodifiable(documents),
@@ -31,6 +33,7 @@ class JobTrailSnapshot {
   final List<StatusHistory> history;
   final Map<String, int> applicationRevisions;
   final bool hasEntityRevisions;
+  final bool hasCompanyIdentity;
 }
 
 enum RepositoryIssue {
@@ -125,6 +128,62 @@ abstract interface class JobTrailRepository {
   });
   Future<String> deleteDocument(String id, int expectedRevision);
   void dispose();
+}
+
+/// Optional binary capability. A repository must authorize every read against
+/// its account and the committed file generation from the visible snapshot.
+abstract interface class DocumentBinaryRepository
+    implements JobTrailRepository {
+  DocumentFile? fileFor(AppDocument document);
+  Future<Uint8List> readFile(DocumentFile file);
+  Future<DocumentReceipt> savePdf(
+    AppDocument document,
+    SaveMode mode,
+    PdfSelection selection, {
+    int? expectedRevision,
+  });
+}
+
+/// The cloud capability can reconcile the exact operation without writing.
+abstract interface class RecoverableDocumentPdfRepository
+    implements DocumentBinaryRepository {
+  PendingPdfOperation? get pendingPdfOperation;
+  Future<PdfOperationCheck> checkPdfOperation(String operationId);
+  Future<DocumentReceipt> resumePdfOperation(String operationId);
+}
+
+class PdfOperationUncertain extends RepositoryFailure {
+  const PdfOperationUncertain(this.operationId, super.issue)
+    : super(writeOutcomeUnknown: true);
+
+  final String operationId;
+}
+
+/// A server check can confirm a receipt, authorize an exact operation retry, or
+/// report further checking is needed. Terminal server failures throw.
+typedef PdfOperationCheck = ({DocumentReceipt? receipt, bool canResume});
+
+typedef PendingPdfOperation = ({
+  String operationId,
+  String? targetDocumentId,
+  AppDocument draft,
+  PdfSelection selection,
+});
+
+typedef DocumentFile = ({
+  String documentId,
+  String generation,
+  String name,
+  int size,
+});
+
+class PdfSelection {
+  PdfSelection(this.name, Uint8List bytes)
+    : bytes = Uint8List.fromList(bytes).asUnmodifiableView();
+
+  static const maxBytes = 10 * 1000 * 1000;
+  final String name;
+  final Uint8List bytes;
 }
 
 /// Allocate once per create intent and retain it with the immutable draft.

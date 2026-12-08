@@ -240,7 +240,11 @@ Future<JobTrailStore> _open(
   if (load) await store.refresh();
   await tester.pumpWidget(JobTrailApp(showAuthentication: false, store: store));
   await tester.tap(_key('nav-schedule'));
-  await tester.pumpAndSettle();
+  if (load) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return store;
 }
 
@@ -1264,7 +1268,7 @@ void main() {
       final icon = tester.widget<Icon>(_key('schedule-add-icon'));
       final theme = Theme.of(tester.element(_key('schedule-add')));
       if (enabled) {
-        expect(surface.color, AppColors.primary);
+        expect(surface.color, AppColors.primaryDark);
         expect(icon.color, AppColors.white);
       } else {
         expect(surface.color, theme.colorScheme.surfaceContainerHighest);
@@ -1324,22 +1328,22 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
-    testWidgets('loading: header and empty-state Add are disabled', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      final repo = _ScheduleRepo();
-      final store = await _open(tester, repo, load: false);
-      expect(store.phase, StorePhase.loading);
-      expectAdd(tester, enabled: false);
-      expectEmptyAdd(tester, enabled: false);
-      await tapAdd(tester);
-      expect(_key('add-agenda-sheet'), findsNothing);
-      await tester.tap(_key('schedule-empty-add'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(_key('add-agenda-sheet'), findsNothing);
-      semantics.dispose();
-    });
+    testWidgets(
+      'loading keeps Add disabled and avoids a premature empty state',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final repo = _ScheduleRepo();
+        final store = await _open(tester, repo, load: false);
+        expect(store.phase, StorePhase.loading);
+        expectAdd(tester, enabled: false);
+        expect(find.byKey(const ValueKey('schedule-loading')), findsOneWidget);
+        expect(_key('schedule-empty-add'), findsNothing);
+        await tester.tap(_key('schedule-add'));
+        await tester.pump();
+        expect(_key('add-agenda-sheet'), findsNothing);
+        semantics.dispose();
+      },
+    );
 
     testWidgets('loading in the app: no Add before the first snapshot, '
         'enabled once it is loaded', (tester) async {

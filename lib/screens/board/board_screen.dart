@@ -3,7 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/routes/app_navigation.dart';
+import '../../core/theme/app_layout.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_interactive_surface.dart';
+import '../../widgets/app_skeleton.dart';
+import '../../widgets/app_task_overlay.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
@@ -14,7 +20,7 @@ import '../../widgets/status_chip.dart';
 
 part 'board_sheets.dart';
 
-/// S02 Application Board (Figma node 173:1792, PIC Hanif).
+/// S02 Career Workspace.
 /// Reads the shared store only; filter/search/sort are view state, not data.
 class BoardScreen extends StatefulWidget {
   const BoardScreen({
@@ -46,6 +52,8 @@ class _BoardScreenState extends State<BoardScreen> {
   RecruitmentStatus? _statusFilter;
   BoardSort _sort = BoardSort.newest;
   Set<String> _sources = const {};
+  String? _previewId;
+  final _savedRow = GlobalKey();
 
   @override
   void didUpdateWidget(covariant BoardScreen oldWidget) {
@@ -54,10 +62,17 @@ class _BoardScreenState extends State<BoardScreen> {
     if (savedId == null || savedId == oldWidget.savedApplicationId) return;
     final saved = widget.store.applicationById(savedId);
     if (saved == null) return;
+    _previewId = savedId;
 
     if (!_matchesSearch(saved, _query.toLowerCase())) _searchController.clear();
     if (!_matchesStatus(saved)) _statusFilter = null;
     if (!_matchesSource(saved)) _sources = {..._sources, saved.source};
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.savedApplicationId != savedId) return;
+      if (_savedRow.currentContext case final row?) {
+        unawaited(Scrollable.ensureVisible(row));
+      }
+    });
   }
 
   @override
@@ -109,13 +124,12 @@ class _BoardScreenState extends State<BoardScreen> {
   }.toList()..sort();
 
   Future<void> _openFilterSheet() async {
-    final result = await showModalBottomSheet<_BoardFilter>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _FilterSheet(
+    final result = await showAppTask<_BoardFilter>(
+      context,
+      builder: (_, actions) => _FilterSheet(
         initial: _BoardFilter(sort: _sort, sources: _sources),
         sources: _availableSources,
+        actions: actions,
       ),
     );
     if (result == null || !mounted) return;
@@ -126,12 +140,17 @@ class _BoardScreenState extends State<BoardScreen> {
   }
 
   Future<void> _openPreview(String applicationId) async {
-    final openDetail = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _PreviewSheet(store: widget.store, applicationId: applicationId),
+    final preview = GlobalKey<_PreviewSheetState>();
+    final openDetail = await showAppTask<bool>(
+      context,
+      canDismiss: () => preview.currentState?.backFromStatus() ?? true,
+      builder: (_, actions) => _PreviewSheet(
+        key: preview,
+        store: widget.store,
+        applicationId: applicationId,
+        onClose: actions.dismiss,
+        onDetail: () => actions.complete(true),
+      ),
     );
     if (openDetail == true && mounted) {
       await widget.navigation.openDetail(applicationId);
@@ -153,64 +172,172 @@ class _BoardScreenState extends State<BoardScreen> {
       final all = widget.store.applications;
       final counts = widget.store.distribution();
       final visible = _visible(all);
-      return ListView(
-        key: const ValueKey('S02'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, AppSpacing.xl),
-        children: [
-          _Header(
-            onAdd: widget.store.canAddApplication
-                ? widget.navigation.openAdd
-                : null,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _SearchRow(
-            controller: _searchController,
-            onChanged: (_) => setState(() {}),
-            onClear: () => setState(_searchController.clear),
-            onFilter: _openFilterSheet,
-            filterActive: _sources.isNotEmpty || _sort != BoardSort.newest,
-          ),
-          const SizedBox(height: 6),
-          _StatusPills(
-            selected: _statusFilter,
-            total: all.length,
-            counts: counts,
-            onSelected: (status) => setState(() => _statusFilter = status),
-          ),
-          const SizedBox(height: 8),
-          _SummaryCard(
-            total: all.length,
-            counts: counts,
-            sort: _sort,
-            onSort: (sort) => setState(() => _sort = sort),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (_query.isNotEmpty) ...[
-            Text(
-              '${visible.length} hasil untuk "$_query"',
-              key: const ValueKey('board-result-count'),
-              style: _jakarta(12, FontWeight.w400, AppColors.gray),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          if (all.isEmpty)
-            const EmptyState(message: 'Belum ada lamaran.')
-          else if (visible.isEmpty)
-            _NoMatch(onReset: _resetSearch)
-          else
-            for (final app in visible) ...[
-              _BoardApplicationCard(
-                key: ValueKey('application-${app.id}'),
-                application: app,
-                agenda: _highlightAgenda(
-                  widget.store.agendasFor(app.id),
-                  widget.store.referenceInstantUtc,
+      return AppContentWidth(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final desktop = constraints.maxWidth >= 880;
+            // A selected record never escapes the active search/filter results.
+            final selected = desktop
+                ? visible.where((app) => app.id == _previewId).firstOrNull ??
+                      visible.firstOrNull
+                : null;
+            final pending =
+                !widget.store.hasSnapshot &&
+                widget.store.phase == StorePhase.loading;
+            return Column(
+              key: const ValueKey('S02'),
+              children: [
+                const SizedBox(height: AppSpacing.sm),
+                _Header(
+                  onAdd: widget.store.canAddApplication
+                      ? widget.navigation.openAdd
+                      : null,
                 ),
-                onTap: () => _openPreview(app.id),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-        ],
+                const SizedBox(height: AppSpacing.sm),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 7,
+                        child: ListView(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                          children: [
+                            _SearchRow(
+                              controller: _searchController,
+                              onChanged: (_) => setState(() {}),
+                              onClear: () => setState(_searchController.clear),
+                              onFilter: _openFilterSheet,
+                              filterActive:
+                                  _sources.isNotEmpty ||
+                                  _sort != BoardSort.newest,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            if (!pending)
+                              _StatusPills(
+                                selected: _statusFilter,
+                                total: all.length,
+                                counts: counts,
+                                onSelected: (status) =>
+                                    setState(() => _statusFilter = status),
+                              ),
+                            if (pending)
+                              const _BoardLoading()
+                            else ...[
+                              _SummaryCard(
+                                total: all.length,
+                                resultCount: visible.length,
+                                counts: counts,
+                                sort: _sort,
+                                onSort: (sort) => setState(() => _sort = sort),
+                              ),
+                              if (_query.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: Text(
+                                    '${visible.length} hasil untuk "$_query"',
+                                    key: const ValueKey('board-result-count'),
+                                    style: AppPalette.of(context).typography.label,
+                                  ),
+                                ),
+                              if (!widget.store.hasSnapshot &&
+                                  widget.store.phase == StorePhase.error)
+                                Column(
+                                  children: [
+                                    Text(
+                                      widget.store.failure?.issue.message ??
+                                          RepositoryIssue.unexpected.message,
+                                    ),
+                                    AppButton(
+                                      label: 'Muat ulang',
+                                      onPressed: widget.store.refresh,
+                                    ),
+                                  ],
+                                )
+                              else if (all.isEmpty)
+                                const EmptyState(message: 'Belum ada lamaran.')
+                              else if (visible.isEmpty)
+                                _NoMatch(onReset: _resetSearch)
+                              else
+                                Column(
+                                  children: [
+                                    for (var i = 0; i < visible.length; i++)
+                                      KeyedSubtree(
+                                        key:
+                                            widget.savedApplicationId ==
+                                                visible[i].id
+                                            ? _savedRow
+                                            : ValueKey(visible[i].id),
+                                        child: _BoardApplicationCard(
+                                          key: ValueKey(
+                                            'application-${visible[i].id}',
+                                          ),
+                                          application: visible[i],
+                                          agenda: _highlightAgenda(
+                                            widget.store.agendasFor(
+                                              visible[i].id,
+                                            ),
+                                            widget.store.referenceInstantUtc,
+                                          ),
+                                          first: i == 0,
+                                          last: i == visible.length - 1,
+                                          selected:
+                                              selected?.id == visible[i].id,
+                                          saved:
+                                              widget.savedApplicationId ==
+                                                  visible[i].id ||
+                                              widget
+                                                      .navigation
+                                                      .updatedBoardApplicationId ==
+                                                  visible[i].id,
+                                          onTap: desktop
+                                              ? () => setState(
+                                                  () => _previewId =
+                                                      visible[i].id,
+                                                )
+                                              : () =>
+                                                    _openPreview(visible[i].id),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (selected != null) ...[
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(
+                          flex: 4,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppPalette.of(context).white,
+                              border: Border.all(
+                                color: AppPalette.of(context).border,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
+                            ),
+                            child: _PreviewSheet(
+                              key: ValueKey(selected.id),
+                              store: widget.store,
+                              applicationId: selected.id,
+                              onDetail: () =>
+                                  widget.navigation.openDetail(selected.id),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       );
     },
   );
@@ -289,13 +416,6 @@ TextStyle _jakarta(double size, FontWeight weight, Color color) => TextStyle(
 );
 
 /// Placeholder text color from Figma search field (not a GSM token).
-const _placeholderColor = Color(0xFF7A8199);
-
-/// Distribution bar/legend colors per Figma 173:1869. Test/Psikotes uses a
-/// distinct orange in the bar only, so it is distinguishable from Screening.
-Color _barColor(RecruitmentStatus status) => status == RecruitmentStatus.test
-    ? const Color(0xFFC2410C)
-    : status.foreground;
 
 class _Header extends StatelessWidget {
   const _Header({required this.onAdd});
@@ -304,93 +424,66 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const _Logo(),
-      const SizedBox(width: AppSpacing.sm),
       Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Board Lamaran',
-              style: _jakarta(20, FontWeight.w800, AppColors.navy),
+              style: AppPalette.of(context).typography.section,
             ),
             const SizedBox(height: 2),
             Text(
               'Pantau status setiap lamaranmu',
-              style: _jakarta(12, FontWeight.w400, AppColors.gray),
+              style: _jakarta(12, FontWeight.w400, AppPalette.of(context).gray),
             ),
           ],
         ),
       ),
       const SizedBox(width: AppSpacing.sm),
-      Tooltip(
-        message: onAdd == null
-            ? 'Tambah lamaran belum tersedia'
-            : 'Tambah Lamaran',
-        child: Semantics(
-          button: true,
-          enabled: onAdd != null,
+      if (MediaQuery.sizeOf(context).width >= AppLayout.tablet)
+        AppButton(
+          key: const ValueKey('board-add'),
           label: 'Tambah Lamaran',
-          onTap: onAdd,
-          excludeSemantics: true,
-          child: Material(
-            color: onAdd == null ? AppColors.border : AppColors.primary,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            child: InkWell(
-              key: const ValueKey('board-add'),
+          icon: Icons.add,
+          onPressed: onAdd,
+        )
+      else
+        Tooltip(
+          message: onAdd == null
+              ? 'Tambah lamaran belum tersedia'
+              : 'Tambah Lamaran',
+          child: Semantics(
+            button: true,
+            enabled: onAdd != null,
+            label: 'Tambah Lamaran',
+            onTap: onAdd,
+            excludeSemantics: true,
+            child: Material(
+              color: onAdd == null
+                  ? AppPalette.of(context).border
+                  : AppPalette.of(context).primary,
               borderRadius: BorderRadius.circular(AppRadius.button),
-              onTap: onAdd,
-              child: SizedBox(
-                width: kMinInteractiveDimension,
-                height: kMinInteractiveDimension,
-                child: Icon(
-                  Icons.add,
-                  color: onAdd == null ? AppColors.gray : AppColors.white,
-                  size: 22,
+              child: InkWell(
+                key: const ValueKey('board-add'),
+                borderRadius: BorderRadius.circular(AppRadius.button),
+                onTap: onAdd,
+                child: SizedBox(
+                  width: kMinInteractiveDimension,
+                  height: kMinInteractiveDimension,
+                  child: Icon(
+                    Icons.add,
+                    color: onAdd == null
+                        ? AppPalette.of(context).disabledText
+                        : AppPalette.of(context).onPrimary,
+                    size: 22,
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
     ],
-  );
-}
-
-/// Same official logo assets and composition as S01 Home.
-class _Logo extends StatelessWidget {
-  const _Logo();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'JobTrail',
-    image: true,
-    child: SizedBox(
-      width: 40,
-      height: 40,
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/home/logo-background.png'),
-          ),
-          Positioned(
-            left: 20.3,
-            top: 8.3,
-            width: 6.4,
-            height: 6.4,
-            child: Image.asset('assets/home/logo-dot.png'),
-          ),
-          Positioned(
-            left: 13,
-            top: 16,
-            width: 12,
-            height: 17,
-            child: Image.asset('assets/home/logo-letter.png'),
-          ),
-        ],
-      ),
-    ),
   );
 }
 
@@ -412,7 +505,7 @@ class _SearchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      borderSide: const BorderSide(color: AppColors.border),
+      borderSide: BorderSide(color: AppPalette.of(context).border),
     );
     return Row(
       children: [
@@ -422,17 +515,23 @@ class _SearchRow extends StatelessWidget {
             controller: controller,
             onChanged: onChanged,
             textInputAction: TextInputAction.search,
-            style: _jakarta(13, FontWeight.w400, AppColors.navy),
+            style: _jakarta(13, FontWeight.w400, AppPalette.of(context).navy),
             decoration: InputDecoration(
               isDense: true,
               filled: true,
-              fillColor: AppColors.white,
-              hintText: 'Cari perusahaan atau posisi...',
-              hintStyle: _jakarta(13, FontWeight.w400, _placeholderColor),
-              prefixIcon: const Icon(
+              fillColor: AppPalette.of(context).white,
+              hintText: MediaQuery.sizeOf(context).width < 360
+                  ? 'Cari lamaran'
+                  : 'Cari perusahaan atau posisi...',
+              hintStyle: _jakarta(
+                13,
+                FontWeight.w400,
+                AppPalette.of(context).textSecondary,
+              ),
+              prefixIcon: Icon(
                 Icons.search,
                 size: 18,
-                color: AppColors.gray,
+                color: AppPalette.of(context).gray,
               ),
               prefixIconConstraints: const BoxConstraints(
                 minWidth: 39,
@@ -447,14 +546,14 @@ class _SearchRow extends StatelessWidget {
                       icon: Container(
                         width: 22,
                         height: 22,
-                        decoration: const BoxDecoration(
-                          color: AppColors.border,
+                        decoration: BoxDecoration(
+                          color: AppPalette.of(context).border,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.close,
                           size: 14,
-                          color: AppColors.navy,
+                          color: AppPalette.of(context).navy,
                         ),
                       ),
                     ),
@@ -465,7 +564,7 @@ class _SearchRow extends StatelessWidget {
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(
-                borderSide: const BorderSide(color: AppColors.primary),
+                borderSide: BorderSide(color: AppPalette.of(context).primary),
               ),
             ),
           ),
@@ -474,21 +573,29 @@ class _SearchRow extends StatelessWidget {
         Tooltip(
           message: 'Filter & Urutkan',
           child: Material(
-            color: filterActive ? AppColors.primaryLight : AppColors.white,
+            color: filterActive
+                ? AppPalette.of(context).primaryLight
+                : AppPalette.of(context).white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.button),
               side: BorderSide(
-                color: filterActive ? AppColors.primary : AppColors.border,
+                color: filterActive
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).border,
               ),
             ),
             child: InkWell(
               key: const ValueKey('board-filter'),
               borderRadius: BorderRadius.circular(AppRadius.button),
               onTap: onFilter,
-              child: const SizedBox(
+              child: SizedBox(
                 width: kMinInteractiveDimension,
                 height: kMinInteractiveDimension,
-                child: Icon(Icons.tune, size: 20, color: AppColors.navy),
+                child: Icon(
+                  Icons.tune,
+                  size: 20,
+                  color: AppPalette.of(context).navy,
+                ),
               ),
             ),
           ),
@@ -511,36 +618,39 @@ class _StatusPills extends StatelessWidget {
   final ValueChanged<RecruitmentStatus?> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        _HitArea(
-          key: const ValueKey('board-pill-all'),
+  Widget build(BuildContext context) {
+    final pills = <Widget>[
+      _HitArea(
+        key: const ValueKey('board-pill-all'),
+        onTap: () => onSelected(null),
+        child: _Pill(
+          label: 'Semua',
+          count: total,
+          active: selected == null,
           onTap: () => onSelected(null),
+        ),
+      ),
+      for (final status in RecruitmentStatus.values) ...[
+        _HitArea(
+          key: ValueKey('board-pill-${status.name}'),
+          onTap: () => onSelected(status),
           child: _Pill(
-            label: 'Semua',
-            count: total,
-            active: selected == null,
-            onTap: () => onSelected(null),
+            label: status.label,
+            count: counts[status] ?? 0,
+            active: selected == status,
+            onTap: () => onSelected(status),
           ),
         ),
-        for (final status in RecruitmentStatus.values) ...[
-          const SizedBox(width: AppSpacing.xs),
-          _HitArea(
-            key: ValueKey('board-pill-${status.name}'),
-            onTap: () => onSelected(status),
-            child: _Pill(
-              label: status.label,
-              count: counts[status] ?? 0,
-              active: selected == status,
-              onTap: () => onSelected(status),
-            ),
-          ),
-        ],
       ],
-    ),
-  );
+    ];
+    if (MediaQuery.sizeOf(context).width >= AppLayout.desktop) {
+      return Wrap(spacing: AppSpacing.xs, children: pills);
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(spacing: AppSpacing.xs, children: pills),
+    );
+  }
 }
 
 class _Pill extends StatelessWidget {
@@ -557,15 +667,21 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = active ? AppColors.white : AppColors.navy;
+    final foreground = active
+        ? AppPalette.of(context).onPrimary
+        : AppPalette.of(context).textPrimary;
     return Semantics(
       selected: active,
       button: true,
       child: Material(
-        color: active ? AppColors.primary : AppColors.white,
+        color: active
+            ? AppPalette.of(context).primary
+            : AppPalette.of(context).white,
         shape: StadiumBorder(
           side: BorderSide(
-            color: active ? AppColors.primary : AppColors.border,
+            color: active
+                ? AppPalette.of(context).primary
+                : AppPalette.of(context).border,
           ),
         ),
         child: InkWell(
@@ -600,189 +716,74 @@ class _Pill extends StatelessWidget {
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.total,
+    required this.resultCount,
     required this.counts,
     required this.sort,
     required this.onSort,
   });
+
   final int total;
+  final int resultCount;
   final Map<RecruitmentStatus, int> counts;
   final BoardSort sort;
   final ValueChanged<BoardSort> onSort;
 
-  int _count(RecruitmentStatus status) => counts[status] ?? 0;
-
   @override
   Widget build(BuildContext context) {
-    // Definisi sementara (perlu konfirmasi Ziyaad): menunggu respons = Applied;
-    // sedang diproses = Screening + Test/Psikotes + Interview.
     final inProcess =
-        _count(RecruitmentStatus.screening) +
-        _count(RecruitmentStatus.test) +
-        _count(RecruitmentStatus.interview);
-    final waiting = _count(RecruitmentStatus.applied);
-    return Container(
+        (counts[RecruitmentStatus.screening] ?? 0) +
+        (counts[RecruitmentStatus.test] ?? 0) +
+        (counts[RecruitmentStatus.interview] ?? 0);
+    final waiting = counts[RecruitmentStatus.applied] ?? 0;
+    return Padding(
       key: const ValueKey('board-summary'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Daftar lamaran',
+                  style: AppPalette.of(context).typography.section,
                 ),
-                child: const Icon(
-                  Icons.work_outline,
-                  size: 20,
-                  color: AppColors.primaryDark,
+                Text(
+                  resultCount == total
+                      ? '$total lamaran tercatat'
+                      : '$resultCount dari $total lamaran',
+                  style: AppPalette.of(context).typography.label,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$total lamaran tercatat',
-                      key: const ValueKey('board-total'),
-                      style: _jakarta(15, FontWeight.w800, AppColors.navy),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$inProcess sedang diproses · $waiting menunggu respons',
-                      style: _jakarta(12, FontWeight.w400, AppColors.gray),
-                    ),
-                  ],
+                Text(
+                  '$inProcess sedang diproses · $waiting menunggu respons',
+                  style: AppPalette.of(context).typography.caption,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              PopupMenuButton<BoardSort>(
-                key: const ValueKey('board-sort'),
-                tooltip: 'Urutkan',
-                initialValue: sort,
-                onSelected: onSort,
-                itemBuilder: (_) => [
-                  for (final option in BoardSort.values)
-                    PopupMenuItem(value: option, child: Text(option.label)),
-                ],
-                child: SizedBox(
-                  height: kMinInteractiveDimension,
-                  child: Center(
-                    widthFactor: 1,
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minHeight: 36,
-                        maxWidth: 120,
-                      ),
-                      padding: const EdgeInsets.only(left: 12, right: 10),
-                      decoration: const ShapeDecoration(
-                        color: AppColors.white,
-                        shape: StadiumBorder(),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              sort.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: _jakarta(
-                                12,
-                                FontWeight.w700,
-                                AppColors.primaryDark,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 14,
-                            color: AppColors.primaryDark,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          _DistributionBar(counts: counts, total: total),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: 4,
-            children: [
-              for (final status in RecruitmentStatus.values)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: _barColor(status),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        '${status.label} ${_count(status)}',
-                        style: _jakarta(11, FontWeight.w600, AppColors.navy),
-                      ),
-                    ),
-                  ],
-                ),
+          PopupMenuButton<BoardSort>(
+            key: const ValueKey('board-sort'),
+            tooltip: 'Urutkan lamaran',
+            initialValue: sort,
+            onSelected: onSort,
+            itemBuilder: (_) => [
+              for (final option in BoardSort.values)
+                PopupMenuItem(value: option, child: Text(option.label)),
             ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(sort.label, style: AppPalette.of(context).typography.label),
+                  const Icon(Icons.expand_more, size: 18),
+                ],
+              ),
+            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DistributionBar extends StatelessWidget {
-  const _DistributionBar({required this.counts, required this.total});
-  final Map<RecruitmentStatus, int> counts;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final segments = [
-      for (final status in RecruitmentStatus.values)
-        if ((counts[status] ?? 0) > 0) status,
-    ];
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.chip),
-      child: Container(
-        height: 10,
-        color: AppColors.white,
-        child: total == 0
-            ? null
-            : Row(
-                children: [
-                  for (var i = 0; i < segments.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    Expanded(
-                      flex: counts[segments[i]]!,
-                      child: ColoredBox(
-                        color: _barColor(segments[i]),
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
       ),
     );
   }
@@ -793,166 +794,117 @@ class _BoardApplicationCard extends StatelessWidget {
     super.key,
     required this.application,
     required this.agenda,
+    required this.first,
+    required this.last,
+    required this.selected,
+    required this.saved,
     required this.onTap,
   });
+
   final Application application;
   final Agenda? agenda;
+  final bool first;
+  final bool last;
+  final bool selected;
+  final bool saved;
   final VoidCallback onTap;
 
-  String get _initials {
-    final words = application.company
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .take(2);
-    return words.map((word) => word[0].toUpperCase()).join();
-  }
-
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      side: const BorderSide(color: AppColors.border),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final radius = const Radius.circular(AppRadius.card);
+    final borderRadius = BorderRadius.vertical(
+      top: first ? radius : Radius.zero,
+      bottom: last ? radius : Radius.zero,
+    );
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: AppInteractiveSurface(
+        radius: 0,
+        selected: selected,
+        onPressed: onTap,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: _AdaptiveCardRow(
           children: [
-            _AdaptiveCardRow(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _initials,
-                    style: _jakarta(13, FontWeight.w800, AppColors.primaryDark),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        application.company,
-                        style: _jakarta(15, FontWeight.w700, AppColors.navy),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${application.location} · ${application.workType.label}',
-                        style: _jakarta(12, FontWeight.w400, AppColors.gray),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                _CardStatusChip(status: application.status),
-              ],
-            ),
-            if (agenda != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_today_outlined,
-                      size: 16,
-                      color: AppColors.primary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    application.company,
+                    style: AppPalette.of(context).typography.label.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppPalette.of(context).navy,
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        _formatAgenda(agenda!),
-                        style: _jakarta(12, FontWeight.w600, AppColors.navy),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            const Divider(height: 1, thickness: 1, color: AppColors.border),
-            const SizedBox(height: AppSpacing.sm),
-            _AdaptiveCardRow(
-              children: [
-                Expanded(
-                  child: Text(
+                  ),
+                  Text(
                     application.position,
-                    style: _jakarta(13, FontWeight.w700, AppColors.navy),
+                    style: AppPalette.of(context).typography.body
+                        .copyWith(fontSize: 13),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  _formatDate(application.appliedAt),
-                  style: _jakarta(12, FontWeight.w400, AppColors.gray),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    '${application.source} · ${_formatDate(application.appliedAt)}',
+                    style: AppPalette.of(context).typography.label
+                        .copyWith(color: AppPalette.of(context).gray),
+                  ),
+                  if (agenda case final item?)
+                    Text(
+                      _formatAgenda(item),
+                      style: AppPalette.of(context).typography.caption,
+                    ),
+                  if (saved)
+                    Text(
+                      'Baru diperbarui',
+                      style: AppPalette.of(context).typography.label
+                          .copyWith(color: AppPalette.of(context).primaryDark),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs, height: AppSpacing.xs),
+            StatusChip(status: application.status, compact: true),
+            Icon(
+              Icons.chevron_right,
+              color: AppPalette.of(context).gray,
+              size: 18,
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Card-sized chip per Figma StatusChip (172:1810); colors from shared GSM
-/// extension. Propose upstreaming this variant to the shared StatusChip.
-class _CardStatusChip extends StatelessWidget {
-  const _CardStatusChip({required this.status});
-  final RecruitmentStatus status;
+class _BoardLoading extends StatelessWidget {
+  const _BoardLoading();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: ShapeDecoration(
-      color: status.background,
-      shape: const StadiumBorder(),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => const AppSkeleton(
+    label: 'Memuat daftar lamaran',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: status.foreground,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            status.label,
-            style: _jakarta(11, FontWeight.w700, status.foreground),
-          ),
-        ),
+        SizedBox(height: AppSpacing.md),
+        AppSkeletonShape(width: 180, height: 24),
+        SizedBox(height: AppSpacing.md),
+        AppSkeletonShape(height: 82),
+        SizedBox(height: AppSpacing.xs),
+        AppSkeletonShape(height: 82),
+        SizedBox(height: AppSpacing.xs),
+        AppSkeletonShape(height: 82),
       ],
     ),
   );
 }
 
-// Preserve compact cards at normal text sizes; stack constrained content.
 class _AdaptiveCardRow extends StatelessWidget {
   const _AdaptiveCardRow({required this.children});
   final List<Widget> children;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -962,7 +914,8 @@ class _AdaptiveCardRow extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final child in children) child is Expanded ? child.child : child,
+          for (final child in children)
+            if (child is! Icon) child is Expanded ? child.child : child,
         ],
       );
     },

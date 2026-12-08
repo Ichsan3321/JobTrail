@@ -2,7 +2,8 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jobtrail/core/constants/app_tokens.dart';
+import 'package:jobtrail/core/theme/app_palette.dart';
+import 'package:jobtrail/data/company_directory.dart';
 import 'package:jobtrail/core/routes/app_navigation.dart';
 import 'package:jobtrail/core/theme/app_theme.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
@@ -145,24 +146,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('light Material 3 roles match the JobTrail palette', () {
+  test('Warm Light Material 3 roles match the frozen V2 palette', () {
     final theme = AppTheme.light;
     final colors = theme.colorScheme;
+    final palette = AppPalette.light;
     expect(theme.useMaterial3, isTrue);
-    expect(colors.primary, const Color(0xFF5B5BF0));
-    expect(colors.onPrimary, AppColors.white);
-    expect(colors.primaryContainer, AppColors.primaryLight);
-    expect(colors.onPrimaryContainer, AppColors.primaryDark);
-    expect(colors.secondary, AppColors.mint);
-    expect(colors.onSecondary, AppColors.navy);
-    expect(colors.tertiary, AppColors.peach);
-    expect(colors.onTertiary, AppColors.navy);
-    expect(colors.error, AppColors.error);
-    expect(colors.onError, AppColors.white);
-    expect(colors.errorContainer, AppColors.errorTint);
-    expect(colors.onErrorContainer, AppColors.error);
-    expect(colors.surface, AppColors.white);
-    expect(colors.onSurface, AppColors.navy);
+    expect(colors.primary, const Color(0xFF4942C9));
+    expect(colors.onPrimary, palette.onPrimary);
+    expect(colors.primaryContainer, palette.primaryContainer);
+    expect(colors.onPrimaryContainer, palette.onPrimaryContainer);
+    expect(colors.secondary, palette.secondary);
+    expect(colors.onSecondary, palette.onSecondary);
+    expect(colors.tertiary, palette.warning);
+    expect(colors.onTertiary, palette.textPrimary);
+    expect(colors.error, palette.error);
+    expect(colors.onError, palette.onError);
+    expect(colors.errorContainer, palette.errorContainer);
+    expect(colors.onErrorContainer, palette.onErrorContainer);
+    expect(colors.surface, palette.surface);
+    expect(colors.onSurface, palette.textPrimary);
     expect(
       [
         colors.surfaceContainerLowest,
@@ -172,11 +174,11 @@ void main() {
         colors.surfaceContainerHighest,
       ],
       [
-        AppColors.white,
-        AppColors.surfaceLow,
-        AppColors.background,
-        AppColors.surfaceHigh,
-        AppColors.border,
+        palette.surfaceLow,
+        palette.surfaceLow,
+        palette.surfaceContainer,
+        palette.surfaceHigh,
+        palette.surfaceHigh,
       ],
     );
     expect(
@@ -264,6 +266,44 @@ void main() {
     expect(store.applications.single.company, 'Lentera Tech');
     expect(find.text('Home total: 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('S04')), findsNothing);
+  });
+
+  testWidgets('directory selection persists through source changes and reopen', (
+    tester,
+  ) async {
+    final store = _emptyStore();
+    await tester.runAsync(
+      () => BundledCompanyDirectory.instance.search('Bank Central Asia'),
+    );
+    final navigation = await _mount(tester, store);
+    await _openAdd(tester);
+    await _typeAt(tester, 0, 'Bank Central Asia');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final identity = find.byKey(const ValueKey('company-option-254900BR956G2OHVOM21'));
+    await tester.tap(identity);
+    await tester.pumpAndSettle();
+    await _typeAt(tester, 1, 'Frontend Developer Intern');
+    await _typeAt(tester, 2, 'Bandung');
+    final source = find.widgetWithText(ChoiceChip, 'Lainnya');
+    await tester.ensureVisible(source);
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Lamaran'));
+    await tester.pumpAndSettle();
+
+    final application = store.applications.single;
+    expect(application.company, 'PT Bank Central Asia Tbk.');
+    expect(application.companyId, '254900BR956G2OHVOM21');
+    expect(application.source, 'Lainnya');
+    navigation.openEdit(application.id);
+    await tester.pumpAndSettle();
+    expect(find.text('Perusahaan dipilih'), findsOneWidget);
+    await _typeAt(tester, 0, 'Independent manual name');
+    await tester.tap(find.text('Simpan Perubahan'));
+    await tester.pumpAndSettle();
+    expect(store.applicationById(application.id)?.companyId, isNull);
+    expect(store.applicationById(application.id)?.company, 'Independent manual name');
   });
 
   testWidgets('JT-BUG-016: edit preserves existing ID', (tester) async {

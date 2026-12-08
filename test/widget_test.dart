@@ -153,7 +153,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit Lamaran'));
       await tester.pumpAndSettle();
-      expect(find.text('Nusa Digital'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        'Nusa Digital',
+      );
       await tester.tap(find.text('Batal'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('S03')), findsOneWidget);

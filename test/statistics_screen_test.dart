@@ -25,7 +25,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const JobTrailApp(showAuthentication: false));
     await goToStatistics(tester);
-    final summaryText = tester.widget<Text>(find.text('Ringkasan lamaran'));
+    final summaryText = tester.widget<Text>(find.text('Total Lamaran'));
     final summary = tester.widget<Container>(
       find.byKey(const ValueKey('statistics-summary')),
     );
@@ -81,7 +81,7 @@ void main() {
         expect(summary, findsOneWidget);
         final decoration =
             tester.widget<Container>(summary).decoration! as BoxDecoration;
-        expect(decoration.color, AppColors.primary);
+        expect(decoration.color, AppColors.primaryDark);
         for (final entry in {
           'total': ('3', 'Total Lamaran'),
           'interview': ('1', 'Interview saat ini'),

@@ -112,7 +112,7 @@ Future<void> _pickStatus(WidgetTester tester, RecruitmentStatus status) async {
 
 /// Text of the status chip at the top of the preview sheet.
 Finder _previewChip(RecruitmentStatus status) => find.descendant(
-  of: find.byType(BottomSheet),
+  of: find.byKey(const ValueKey('board-preview')),
   matching: find.text(status.label),
 );
 
@@ -555,7 +555,11 @@ void main() {
       final pickerContext = tester.element(
         find.byKey(const ValueKey('board-status-offering')),
       );
-      final pickerRoute = ModalRoute.of(pickerContext)!;
+      final statusOption = find.descendant(
+        of: find.byKey(const ValueKey('board-status-offering')),
+        matching: find.byType(InkWell),
+      );
+      final choose = tester.widget<InkWell>(statusOption).onTap!;
       final navigator = Navigator.of(pickerContext);
 
       // Something else (e.g. an account/route change) lands on top...
@@ -568,7 +572,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       // ...and the picker is then resolved with a status underneath it.
-      navigator.removeRoute(pickerRoute, RecruitmentStatus.offering);
+      choose();
       await tester.pumpAndSettle();
 
       expect(h.calls, isEmpty);

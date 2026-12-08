@@ -9,6 +9,7 @@ import 'package:jobtrail/data/jobtrail_wire.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/screens/auth/auth_provider.dart';
 import 'package:jobtrail/widgets/app_shell.dart';
+import 'package:jobtrail/widgets/app_button.dart';
 
 import 'jobtrail_repository_test.dart' show appId, wire;
 import 'support/fake_jobtrail_repository.dart';
@@ -304,11 +305,11 @@ void main() {
       expect(find.text('0 dari 8 lamaran'), findsOneWidget);
       expect(find.textContaining('Streak belum tersedia'), findsNothing);
       expect(find.text('Keluar'), findsNothing);
-      final add = tester.widget<FloatingActionButton>(
+      final add = tester.widget<AppButton>(
         find.byKey(const ValueKey('home-add')),
       );
       expect(add.onPressed, isNotNull);
-      expect(add.tooltip, 'Tambah Lamaran');
+      expect(find.byTooltip('Tambah Lamaran'), findsOneWidget);
       expect(
         tester.widget<AppShell>(find.byType(AppShell)).store.allowsLocalWrites,
         isFalse,
@@ -317,7 +318,7 @@ void main() {
       expect(repo.reads, 2);
       await tester.tap(find.byTooltip('Buka menu akun'));
       await tester.pumpAndSettle();
-      expect(find.text('Akun JobTrail'), findsOneWidget);
+      expect(find.text('Akun Saya'), findsOneWidget);
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ya, keluar'));
@@ -337,7 +338,7 @@ void main() {
     final repo = FakeJobTrailRepository(emptySnapshot);
     await mount(tester, session, (_) => repo);
     await tester.pumpAndSettle();
-    expect(find.text('Selamat datang, Ayu Pratama'), findsOneWidget);
+    expect(find.text('Halo, Ayu Pratama'), findsOneWidget);
     expect(find.text('ayu@example.invalid'), findsNothing);
     expect(find.text('Muat ulang data'), findsNothing);
     await tester.tap(find.byTooltip('Buka menu akun'));

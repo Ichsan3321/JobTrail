@@ -3,12 +3,20 @@ import 'package:flutter/material.dart';
 import '../../core/activity_streak.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/routes/app_navigation.dart';
+import '../../core/theme/app_layout.dart';
+import '../../data/jobtrail_repository.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/agenda.dart';
-import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/app_interactive_surface.dart';
+import '../../widgets/app_task_overlay.dart';
+import '../auth/auth_brand.dart';
+import 'home_loading.dart';
 
 const _days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const _weekdays = [
@@ -20,25 +28,17 @@ const _weekdays = [
   'Sabtu',
   'Minggu',
 ];
-TextStyle _text(
-  double size, {
-  Color color = AppColors.navy,
-  bool bold = false,
-}) => TextStyle(
+TextStyle _text(double size, {Color? color, bool bold = false}) => TextStyle(
   fontFamily: AppTypography.bodyFamily,
   fontSize: size,
   color: color,
   fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
 );
-Widget _label(
-  String value,
-  double size, {
-  Color color = AppColors.navy,
-  bool bold = false,
-}) => Text(
-  value,
-  style: _text(size, color: color, bold: bold),
-);
+Widget _label(String value, double size, {Color? color, bool bold = false}) =>
+    Text(
+      value,
+      style: _text(size, color: color, bold: bold),
+    );
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -47,312 +47,51 @@ class HomeScreen extends StatefulWidget {
     required this.navigation,
     this.displayName,
     this.onAccountPressed,
+    this.visible = true,
+    this.exitPendingSnapshot,
   });
   final JobTrailStore store;
   final AppNavigation navigation;
   final String? displayName;
-  final VoidCallback? onAccountPressed;
+  final void Function(BuildContext anchor, FocusNode focus)? onAccountPressed;
+  final bool visible;
+  final VoidCallback? exitPendingSnapshot;
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  HomeScreenState createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> {
   final Set<String> _read = {};
   JobTrailStore get store => widget.store;
   int get remaining =>
       (store.weeklyGoal.target - store.weeklyAchieved).clamp(0, 1 << 30);
-  String get percent =>
+  String get precisePercent =>
       '${(store.weeklyProgress * 100).toStringAsFixed(1).replaceAll('.', ',')}%';
-  Widget _progress({bool light = false}) => ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: LinearProgressIndicator(
-      minHeight: 10,
-      value: store.weeklyProgress,
-      color: light ? AppColors.mint : AppColors.primary,
-      backgroundColor: light ? Colors.white24 : Colors.white,
-    ),
-  );
+  String get percent => precisePercent.replaceFirst(',0%', '%');
+  final _goalFocus = FocusNode();
+  final _notificationsFocus = FocusNode();
+  final _accountFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _goalFocus.dispose();
+    _notificationsFocus.dispose();
+    _accountFocus.dispose();
+    super.dispose();
+  }
+
   Widget _surface(
     Widget child, {
-    Color color = Colors.white,
+    Color? color,
     EdgeInsets padding = const EdgeInsets.all(14),
   }) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color,
-      border: Border.all(color: AppColors.border),
+      color: color ?? AppPalette.of(context).surface,
+      border: Border.all(color: AppPalette.of(context).border),
       borderRadius: BorderRadius.circular(20),
     ),
     child: child,
-  );
-  Widget _close(BuildContext context) => IconButton(
-    tooltip: 'Tutup',
-    onPressed: () => Navigator.pop(context),
-    style: IconButton.styleFrom(backgroundColor: AppColors.background),
-    icon: const Icon(Icons.close, color: AppColors.gray),
-  );
-  void _sheet(double height, Widget Function(BuildContext, StateSetter) body) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      barrierColor: const Color(0xCC1E2435),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => FractionallySizedBox(
-        heightFactor: height,
-        child: SafeArea(top: false, child: StatefulBuilder(builder: body)),
-      ),
-    );
-  }
-
-  Widget _sheetHeader(BuildContext context, String title, String subtitle) =>
-      Column(
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(top: 10, bottom: 8),
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: AppTypography.section.copyWith(fontSize: 20),
-                      ),
-                      _label(subtitle, 13, color: AppColors.gray),
-                    ],
-                  ),
-                ),
-                _close(context),
-              ],
-            ),
-          ),
-          const Divider(color: AppColors.border),
-        ],
-      );
-  void notifications() {
-    var unreadOnly = false;
-    _sheet(
-      .78,
-      (context, refresh) => ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
-          final agendas = store.agendas
-              .where((a) => !unreadOnly || !_read.contains(a.id))
-              .toList();
-          return Column(
-            children: [
-              _sheetHeader(
-                context,
-                'Notifikasi',
-                'Jangan lewatkan perkembangan lamaranmu',
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    _filter(
-                      'Semua (${store.agendas.length + 1})',
-                      !unreadOnly,
-                      () => refresh(() => unreadOnly = false),
-                    ),
-                    _filter(
-                      'Belum dibaca ${store.agendas.where((a) => !_read.contains(a.id)).length}',
-                      unreadOnly,
-                      () => refresh(() => unreadOnly = true),
-                    ),
-                    TextButton(
-                      onPressed: () => refresh(
-                        () => setState(
-                          () => _read.addAll(store.agendas.map((a) => a.id)),
-                        ),
-                      ),
-                      child: Text(
-                        'Tandai dibaca',
-                        style: _text(12, color: AppColors.primary, bold: true),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(color: AppColors.border),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  children: [
-                    for (final a in agendas)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _notification(a),
-                      ),
-                    if (!unreadOnly)
-                      _surface(
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.track_changes,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _label('Progress mingguan', 14, bold: true),
-                                  _label(
-                                    '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran telah tercatat. Tinggal $remaining lagi untuk mencapai targetmu.',
-                                    13,
-                                    color: AppColors.gray,
-                                  ),
-                                  _label(
-                                    'Target minggu ini',
-                                    12,
-                                    color: AppColors.gray,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        color: const Color(0xFFFAFAFF),
-                      ),
-                    if (unreadOnly && agendas.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Tidak ada notifikasi belum dibaca.'),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _filter(
-    String text,
-    bool selected,
-    VoidCallback tap, {
-    String? dayDescription,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Semantics(
-      button: true,
-      selected: selected,
-      label: dayDescription ?? text,
-      onTap: tap,
-      child: InkWell(
-        excludeFromSemantics: true,
-        onTap: tap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          padding: EdgeInsets.symmetric(
-            horizontal: dayDescription == null ? 12 : 4,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primaryLight : AppColors.background,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: _label(
-            text,
-            12,
-            color: selected ? AppColors.primaryDark : AppColors.gray,
-            bold: selected,
-          ),
-        ),
-      ),
-    ),
-  );
-  Widget _notification(Agenda a) {
-    final isPast = a.scheduledAt.isBefore(store.referenceInstantUtc);
-    final title = switch ((a.type, isPast)) {
-      (AgendaType.interview, false) => 'Interview mendatang',
-      (AgendaType.interview, true) => 'Jadwal interview lalu',
-      (AgendaType.test, false) => 'Psikotes terjadwal',
-      (AgendaType.test, true) => 'Jadwal psikotes lalu',
-    };
-    return InkWell(
-      onTap: () {
-        setState(() => _read.add(a.id));
-        Navigator.pop(context);
-        widget.navigation.openDetail(a.applicationId);
-      },
-      child: _surface(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _tileIcon(a),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _label(title, 14, bold: true),
-                  _label(
-                    store.applicationById(a.applicationId)?.company ?? '',
-                    13,
-                    color: AppColors.gray,
-                  ),
-                  _label(
-                    '${AppDates.formatWib(a.scheduledAt)} · ${a.locationOrLink}',
-                    12,
-                    color: AppColors.gray,
-                  ),
-                ],
-              ),
-            ),
-            if (!_read.contains(a.id))
-              const Icon(
-                Icons.radio_button_checked,
-                size: 16,
-                color: AppColors.primary,
-              ),
-          ],
-        ),
-        color: const Color(0xFFFAFAFF),
-      ),
-    );
-  }
-
-  Widget _tileIcon(Agenda a) => Container(
-    width: 44,
-    height: 44,
-    decoration: BoxDecoration(
-      color: a.type == AgendaType.interview
-          ? const Color(0xFFE0F2FE)
-          : const Color(0xFFFEF3C7),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Icon(
-      a.type == AgendaType.interview
-          ? Icons.calendar_today_outlined
-          : Icons.fact_check_outlined,
-      color: a.type == AgendaType.interview
-          ? const Color(0xFF0369A1)
-          : const Color(0xFFB45309),
-      size: 22,
-    ),
   );
   ActivityStreak get streak => calculateActivityStreak(
     referenceDate: store.referenceDate,
@@ -367,9 +106,9 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         Row(
           children: [
-            const Icon(
+            Icon(
               Icons.local_fire_department_outlined,
-              color: Color(0xFFB45309),
+              color: AppPalette.of(context).warning,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -380,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _label(
                     '${activity.consecutiveWeeks} minggu berturut-turut',
                     12,
-                    color: AppColors.gray,
+                    color: AppPalette.of(context).gray,
                   ),
                 ],
               ),
@@ -392,14 +131,14 @@ class _HomeScreenState extends State<HomeScreen> {
           _label(
             'Belum ada aktivitas lamaran tercatat.',
             12,
-            color: AppColors.gray,
+            color: AppPalette.of(context).gray,
           ),
           const SizedBox(height: AppSpacing.xs),
         ],
         _label(
           'Satu lamaran tercatat membuat minggu aktif. Target 8 dihitung terpisah.',
           12,
-          color: AppColors.gray,
+          color: AppPalette.of(context).gray,
         ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
@@ -411,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _label(
           'Minggu ini belum memutus streak sampai berakhir. Menghapus lamaran dapat mengubah streak.',
           12,
-          color: AppColors.gray,
+          color: AppPalette.of(context).gray,
         ),
       ],
     ),
@@ -422,20 +161,20 @@ class _HomeScreenState extends State<HomeScreen> {
       ActivityWeekStatus.active => (
         'Aktif',
         Icons.check_circle_outline,
-        AppColors.primaryLight,
-        AppColors.primaryDark,
+        AppPalette.of(context).primaryLight,
+        AppPalette.of(context).primaryDark,
       ),
       ActivityWeekStatus.inactive => (
         'Tidak aktif',
         Icons.remove_circle_outline,
-        AppColors.background,
-        AppColors.gray,
+        AppPalette.of(context).background,
+        AppPalette.of(context).gray,
       ),
       ActivityWeekStatus.pending => (
         'Menunggu',
         Icons.schedule_outlined,
-        AppColors.peachTint,
-        const Color(0xFF92400E),
+        AppPalette.of(context).peachTint,
+        AppPalette.of(context).warning,
       ),
     };
     final end = week.start.add(const Duration(days: 6));
@@ -467,145 +206,189 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void weeklyGoal() {
-    int? selected;
-    _sheet(
-      .69,
-      (context, refresh) => ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
-          final start = store.weeklyGoal.weekStart;
-          final day = start.add(Duration(days: selected ?? 0));
-          final apps = store.applicationsInPeriod(
-            start: day,
-            end: day.add(const Duration(days: 1)),
-          );
-          return Column(
-            children: [
-              _sheetHeader(
-                context,
-                'Target Mingguan',
-                '${AppDates.formatDate(start)} – ${AppDates.formatDate(start.add(const Duration(days: 6)))}',
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    _surface(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _label(
-                            'Lamaran terkirim minggu ini',
-                            13,
-                            color: AppColors.gray,
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            spacing: 20,
-                            children: [
-                              _label(
-                                '${store.weeklyAchieved} / ${store.weeklyGoal.target} lamaran',
-                                22,
-                                bold: true,
-                              ),
-                              _label(
-                                percent,
-                                14,
-                                color: AppColors.primaryDark,
-                                bold: true,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          _progress(),
-                          const SizedBox(height: 8),
-                          _label(
-                            '$remaining lamaran lagi untuk mencapai target',
-                            12,
-                            color: AppColors.gray,
-                          ),
-                        ],
+  Future<void> showNotifications(BuildContext anchor, FocusNode focus) async {
+    var unreadOnly = false;
+    final result = await showAppTask<String>(
+      context,
+      anchor: anchor,
+      placement: AppTaskPlacement.contextual,
+      returnFocus: focus,
+      builder: (context, actions) => StatefulBuilder(
+        builder: (context, refresh) => ListenableBuilder(
+          listenable: store,
+          builder: (context, _) {
+            final unread = store.agendas.where((a) => !_read.contains(a.id));
+            return AppTaskLayout(
+              title: 'Notifikasi',
+              onDismiss: actions.dismiss,
+              dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    children: [
+                      AppSelectionControl(
+                        label: 'Semua (${store.agendas.length + 1})',
+                        selected: !unreadOnly,
+                        onPressed: () => refresh(() => unreadOnly = false),
                       ),
-                      color: AppColors.primaryLight,
-                      padding: const EdgeInsets.all(18),
+                      AppSelectionControl(
+                        label: 'Belum dibaca ${unread.length}',
+                        selected: unreadOnly,
+                        onPressed: () => refresh(() => unreadOnly = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  AppButton(
+                    label: 'Tandai dibaca',
+                    kind: AppButtonKind.secondary,
+                    onPressed: () => refresh(
+                      () => setState(
+                        () => _read.addAll(store.agendas.map((a) => a.id)),
+                      ),
                     ),
-                    const SizedBox(height: 20),
-                    _label('Aktivitas Minggu Ini', 15, bold: true),
-                    const SizedBox(height: 8),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final width = constraints.maxWidth;
-                        final minTarget =
-                            (MediaQuery.textScalerOf(context).scale(12) * 3 +
-                                    12)
-                                .clamp(48.0, double.infinity);
-                        final columns = (width / minTarget).floor().clamp(1, 7);
-                        final spacing = columns == 1
-                            ? 0.0
-                            : ((width - minTarget * columns) / (columns - 1))
-                                  .clamp(0.0, 5.0);
-                        return Wrap(
-                          spacing: spacing,
-                          runSpacing: 5,
-                          children: [
-                            for (var i = 0; i < 7; i++)
-                              SizedBox(
-                                width:
-                                    (width - (columns - 1) * spacing) / columns,
-                                child: Builder(
-                                  builder: (context) {
-                                    final date = start.add(Duration(days: i));
-                                    final count = store
-                                        .applicationsInPeriod(
-                                          start: date,
-                                          end: start.add(Duration(days: i + 1)),
-                                        )
-                                        .length;
-                                    return _filter(
-                                      '${_days[i]}\n$count',
-                                      selected == i,
-                                      () => refresh(() => selected = i),
-                                      dayDescription:
-                                          '${_weekdays[i]}, ${AppDates.formatDate(date)}, $count lamaran',
-                                    );
-                                  },
-                                ),
-                              ),
-                          ],
-                        );
+                  ),
+                  for (final agenda in unreadOnly ? unread : store.agendas) ...[
+                    _agenda(
+                      agenda,
+                      showRead: true,
+                      onTap: () {
+                        setState(() => _read.add(agenda.id));
+                        actions.complete(agenda.applicationId);
                       },
                     ),
-                    const SizedBox(height: 10),
-                    _surface(
-                      _label(
-                        selected == null
-                            ? 'Ketuk hari untuk melihat ringkasan lamaran.'
-                            : '${AppDates.formatDate(day)}: ${apps.length} lamaran',
-                        12,
-                        color: AppColors.gray,
-                      ),
-                      color: AppColors.background,
-                      padding: const EdgeInsets.all(12),
-                    ),
-                    if (selected != null)
-                      for (final app in apps)
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            widget.navigation.openDetail(app.id);
-                          },
-                          child: Text(app.company),
-                        ),
-                    const SizedBox(height: 20),
-                    _streakCard(streak),
+                    Divider(height: 1, color: AppPalette.of(context).border),
                   ],
-                ),
+                  if (unreadOnly && unread.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: AppSpacing.md),
+                      child: Text('Tidak ada notifikasi belum dibaca.'),
+                    ),
+                  if (!unreadOnly) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Progres mingguan',
+                      style: AppPalette.of(context).typography.strong,
+                    ),
+                    Text(
+                      '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran telah tercatat. Tinggal $remaining lagi untuk mencapai targetmu.',
+                      style: AppPalette.of(context).typography.caption,
+                    ),
+                  ],
+                ],
               ),
-            ],
-          );
-        },
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted && result != null) widget.navigation.openDetail(result);
+  }
+
+  Future<void> weeklyGoal() async {
+    int? selected;
+    final result = await showAppTask<String>(
+      context,
+      returnFocus: _goalFocus,
+      builder: (context, actions) => StatefulBuilder(
+        builder: (context, refresh) => ListenableBuilder(
+          listenable: store,
+          builder: (context, _) {
+            final start = store.weeklyGoal.weekStart;
+            final day = start.add(Duration(days: selected ?? 0));
+            final apps = store.applicationsInPeriod(
+              start: day,
+              end: day.add(const Duration(days: 1)),
+            );
+            return AppTaskLayout(
+              title: 'Target Mingguan',
+              onDismiss: actions.dismiss,
+              dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    child: _target(streak),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Aktivitas lamaran',
+                    style: AppPalette.of(context).typography.section,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        _dayButton(
+                          start,
+                          i,
+                          selected,
+                          () => refresh(() => selected = i),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    selected == null
+                        ? 'Pilih hari untuk melihat lamaran yang tercatat.'
+                        : '${AppDates.formatDate(day)}: ${apps.length} lamaran',
+                    style: AppPalette.of(context).typography.caption,
+                  ),
+                  if (selected != null)
+                    for (final app in apps)
+                      TextButton(
+                        onPressed: () => actions.complete(app.id),
+                        child: Text(app.company),
+                      ),
+                  const SizedBox(height: AppSpacing.md),
+                  _streakCard(streak),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted && result != null) widget.navigation.openDetail(result);
+  }
+
+  Widget _dayButton(
+    DateTime start,
+    int index,
+    int? selected,
+    VoidCallback onTap,
+  ) {
+    final day = start.add(Duration(days: index));
+    final count = store
+        .applicationsInPeriod(start: day, end: day.add(const Duration(days: 1)))
+        .length;
+    final width = (MediaQuery.textScalerOf(context).scale(12) * 3.6 + 16).clamp(
+      64.0,
+      136.0,
+    );
+    return SizedBox(
+      width: width,
+      child: Semantics(
+        label:
+            '${_weekdays[index]}, ${AppDates.formatDate(day)}, $count lamaran',
+        child: AppInteractiveSurface(
+          selected: selected == index,
+          onPressed: onTap,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 4,
+            vertical: AppSpacing.xs,
+          ),
+          child: Text(
+            '${_days[index]}\n$count',
+            textAlign: TextAlign.center,
+            style: AppPalette.of(context).typography.caption,
+          ),
+        ),
       ),
     );
   }
@@ -614,516 +397,647 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
     builder: (context, _) {
-      final dist = store.distribution();
-      final activity = streak;
-      final agendas =
-          store.agendas
-              .where((a) => !a.scheduledAt.isBefore(store.referenceInstantUtc))
-              .toList()
-            ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-      final apps = store.applications.toList()
-        ..sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
-      return Column(
-        key: const ValueKey('S01'),
-        children: [
-          Expanded(
+      final initial = store.isConnected && !store.hasSnapshot;
+      final loading = initial && store.phase != StorePhase.error;
+      final name = widget.displayName?.trim();
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              constraints.maxWidth >= 900 &&
+              MediaQuery.textScalerOf(context).scale(14) < 21;
+          return SizedBox.expand(
+            key: const ValueKey('S01'),
             child: ListView(
               key: const ValueKey('home-content'),
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              padding: EdgeInsets.symmetric(
+                horizontal: AppLayout.gutter(constraints.maxWidth),
+                vertical: AppSpacing.xs,
+              ),
               children: [
-                Row(
-                  children: [
-                    if (widget.onAccountPressed != null)
-                      IconButton.filledTonal(
-                        tooltip: 'Buka menu akun',
-                        onPressed: widget.onAccountPressed,
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          backgroundColor: AppColors.primaryLight,
-                          foregroundColor: AppColors.primary,
-                        ),
-                        icon: widget.displayName == null
-                            ? const Icon(Icons.person_outline_rounded)
-                            : ExcludeSemantics(
-                                child: Text(
-                                  widget.displayName!.characters.first
-                                      .toUpperCase(),
-                                  style: _text(
-                                    18,
-                                    color: AppColors.primary,
-                                    bold: true,
-                                  ),
-                                ),
-                              ),
-                      )
-                    else
-                      Semantics(
-                        label: 'JobTrail',
-                        image: true,
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Stack(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  'assets/home/logo-background.png',
-                                ),
-                              ),
-                              Positioned(
-                                left: 20.3,
-                                top: 8.3,
-                                width: 6.4,
-                                height: 6.4,
-                                child: Image.asset('assets/home/logo-dot.png'),
-                              ),
-                              Positioned(
-                                left: 13,
-                                top: 16,
-                                width: 12,
-                                height: 17,
-                                child: Image.asset(
-                                  'assets/home/logo-letter.png',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _label(
-                            widget.displayName == null
-                                ? 'Selamat datang,'
-                                : 'Selamat datang, ${widget.displayName}',
-                            12,
-                            color: AppColors.gray,
-                          ),
-                          _label('Lanjutkan perjalananmu', 17, bold: true),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Notifikasi',
-                      onPressed: notifications,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: AppColors.border),
-                      ),
-                      icon: Stack(
-                        children: [
-                          const Icon(Icons.notifications_outlined, size: 22),
-                          if (store.agendas.any((a) => !_read.contains(a.id)))
-                            const Positioned(
-                              right: 0,
-                              top: 0,
-                              child: Icon(
-                                Icons.circle,
-                                size: 6,
-                                color: AppColors.peach,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Semantics(
-                  button: true,
-                  excludeSemantics: true,
-                  key: const ValueKey('home-weekly-goal'),
-                  label: 'Detail target mingguan',
-                  value:
-                      '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran, $percent. '
-                      'Streak ${activity.consecutiveWeeks} minggu.',
-                  onTap: weeklyGoal,
-                  child: InkWell(
-                    excludeFromSemantics: true,
-                    onTap: weeklyGoal,
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF6259F5), Color(0xFF4841E7)],
-                        ),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -30,
-                            top: -40,
-                            child: Container(
-                              width: 120,
-                              height: 120,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Color(0x18FFFFFF),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: -30,
-                            bottom: -35,
-                            child: Container(
-                              width: 100,
-                              height: 100,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Color(0x182DD4A7),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 12,
-                                  runSpacing: 6,
-                                  children: [
-                                    _label(
-                                      'Target minggu ini',
-                                      13,
-                                      color: Colors.white70,
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.peachTint,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: _label(
-                                        'Streak · ${activity.consecutiveWeeks} minggu',
-                                        10,
-                                        color: const Color(0xFFB45309),
-                                        bold: true,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                _label(
-                                  '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran',
-                                  24,
-                                  color: Colors.white,
-                                  bold: true,
-                                ),
-                                const SizedBox(height: 12),
-                                _progress(light: true),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  spacing: 16,
-                                  children: [
-                                    _label(
-                                      '$remaining lamaran lagi untuk capai target',
-                                      12,
-                                      color: Colors.white,
-                                    ),
-                                    _label(
-                                      percent,
-                                      12,
-                                      color: AppColors.mint,
-                                      bold: true,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                LayoutBuilder(
-                  builder: (context, c) => Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final item in [
-                        (
-                          'Total',
-                          store.applications.length,
-                          Colors.white,
-                          AppColors.navy,
-                          '+${store.weeklyAchieved} mgg ini',
-                        ),
-                        (
-                          'Interview',
-                          dist[RecruitmentStatus.interview]!,
-                          const Color(0xFFE0F2FE),
-                          const Color(0xFF0369A1),
-                          '${agendas.where((a) => a.type == AgendaType.interview).length} mendatang',
-                        ),
-                        (
-                          'Offering',
-                          dist[RecruitmentStatus.offering]!,
-                          const Color(0xFFD1FAE5),
-                          const Color(0xFF047857),
-                          'Review',
-                        ),
-                      ])
-                        SizedBox(
-                          width: MediaQuery.textScalerOf(context).scale(12) > 18
-                              ? c.maxWidth
-                              : (c.maxWidth - 20) / 3,
-                          child: _surface(
-                            Column(
-                              children: [
-                                _label(item.$1, 12, color: item.$4),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${item.$2}',
-                                  key: item.$1 == 'Total'
-                                      ? const ValueKey('home-total')
-                                      : null,
-                                  style: _text(24, color: item.$4, bold: true),
-                                ),
-                                _label(item.$5, 10, color: item.$4),
-                              ],
-                            ),
-                            color: item.$3,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 6,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 16,
-                  children: [
-                    _label('Jadwal Terdekat', 16, bold: true),
-                    TextButton(
-                      onPressed: () =>
-                          widget.navigation.showTab(AppTab.schedule),
-                      child: _label(
-                        'Lihat semua ›',
-                        13,
-                        color: AppColors.primary,
-                        bold: true,
-                      ),
-                    ),
-                  ],
-                ),
-                if (agendas.isEmpty)
-                  _label(
-                    'Tidak ada jadwal mendatang.',
-                    13,
-                    color: AppColors.gray,
-                  ),
-                for (final a in agendas.take(2))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      onTap: () =>
-                          widget.navigation.openDetail(a.applicationId),
-                      child: _surface(
+                Center(
+                  child: SizedBox(
+                    width: AppLayout.maxContent,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 54,
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: a.type == AgendaType.interview
-                                    ? const Color(0xFFE0F2FE)
-                                    : const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Column(
-                                children: [
-                                  _label(
-                                    _days[AppDates.wibDate(a.scheduledAt)
-                                                .weekday -
-                                            1]
-                                        .toUpperCase(),
-                                    10,
-                                  ),
-                                  _label(
-                                    '${AppDates.wibDate(a.scheduledAt).day}',
-                                    20,
-                                    bold: true,
-                                  ),
-                                ],
-                              ),
+                            const Expanded(
+                              child: AuthBrand(size: 32, tagline: false),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _label(
-                                    a.type == AgendaType.interview
-                                        ? 'Interview User'
-                                        : 'Psikotes Online',
-                                    14,
-                                    bold: true,
+                            if (widget.onAccountPressed != null)
+                              Builder(
+                                builder: (anchor) => AppIconButton(
+                                  label: 'Buka menu akun',
+                                  icon: Icons.person_outline_rounded,
+                                  focusNode: _accountFocus,
+                                  outlined: true,
+                                  onPressed: () => widget.onAccountPressed!(
+                                    anchor,
+                                    _accountFocus,
                                   ),
-                                  _label(
-                                    store
-                                            .applicationById(a.applicationId)
-                                            ?.company ??
-                                        '',
-                                    13,
-                                    color: AppColors.gray,
+                                ),
+                              ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Builder(
+                              builder: (anchor) => AppIconButton(
+                                label: 'Notifikasi',
+                                icon: Icons.notifications_none_rounded,
+                                outlined: true,
+                                focusNode: _notificationsFocus,
+                                onPressed: initial
+                                    ? null
+                                    : () => showNotifications(
+                                        anchor,
+                                        _notificationsFocus,
+                                      ),
+                                content: Badge(
+                                  isLabelVisible: store.agendas.any(
+                                    (a) => !_read.contains(a.id),
                                   ),
-                                  _label(
-                                    '${AppDates.formatWib(a.scheduledAt)} · ${a.locationOrLink}',
-                                    11,
-                                    color: AppColors.gray,
+                                  backgroundColor: AppPalette.of(context).peach,
+                                  child: Icon(
+                                    Icons.notifications_none_rounded,
+                                    color: AppPalette.of(context).navy,
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        padding: const EdgeInsets.all(12),
-                      ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            Semantics(
+                              container: true,
+                              header: true,
+                              child: SizedBox(
+                                width: constraints.maxWidth < 400
+                                    ? (constraints.maxWidth - 190)
+                                          .clamp(110, 210)
+                                          .toDouble()
+                                    : 260,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name == null || name.isEmpty
+                                          ? 'Selamat datang'
+                                          : 'Halo, $name',
+                                      style: AppPalette.of(context)
+                                          .typography
+                                          .heading,
+                                    ),
+                                    Text(
+                                      'Siap lanjutkan langkah kariermu hari ini?',
+                                      style: AppPalette.of(context)
+                                          .typography
+                                          .caption,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Tooltip(
+                              message: store.canAddApplication
+                                  ? 'Tambah Lamaran'
+                                  : 'Tambah lamaran belum tersedia',
+                              child: AppButton(
+                                key: const ValueKey('home-add'),
+                                label: 'Tambah Lamaran',
+                                onPressed: store.canAddApplication
+                                    ? widget.navigation.openAdd
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        if (initial && widget.exitPendingSnapshot != null)
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton(
+                              onPressed: widget.exitPendingSnapshot,
+                              child: const Text('Keluar'),
+                            ),
+                          ),
+                        if (loading) ...[
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              'Memuat data JobTrail',
+                              style: AppPalette.of(context).typography.caption,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          HomeLoading(visible: widget.visible),
+                        ] else if (initial)
+                          AppFeedback(
+                            kind: AppFeedbackKind.error,
+                            title: 'Data JobTrail belum dapat dimuat',
+                            detail:
+                                store.failure?.issue.message ??
+                                RepositoryIssue.unexpected.message,
+                            action: AppButton(
+                              label: 'Coba lagi',
+                              kind: AppButtonKind.secondary,
+                              onPressed: store.isRefreshing
+                                  ? null
+                                  : store.refresh,
+                            ),
+                          )
+                        else ...[
+                          if (store.isRefreshing)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xs,
+                              ),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  'Memuat ulang data',
+                                  style: AppPalette.of(context).typography.caption,
+                                ),
+                              ),
+                            ),
+                          if (wide)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 5, child: _goal()),
+                                const SizedBox(width: AppSpacing.lg),
+                                Expanded(flex: 4, child: _agendaList()),
+                              ],
+                            )
+                          else ...[
+                            _goal(),
+                            const SizedBox(height: AppSpacing.md),
+                            _agendaList(),
+                          ],
+                          const SizedBox(height: AppSpacing.md),
+                          _recent(),
+                        ],
+                      ],
                     ),
                   ),
-                const SizedBox(height: 14),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 16,
-                  children: [
-                    _label('Lamaran Terbaru', 16, bold: true),
-                    _label(
-                      '${apps.length} Terdaftar',
-                      12,
-                      color: AppColors.gray,
-                    ),
-                  ],
                 ),
-                if (apps.isEmpty) const Text('Belum ada lamaran.'),
-                for (final app in apps.take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: _application(app),
-                  ),
               ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FloatingActionButton(
-                key: const ValueKey('home-add'),
-                onPressed: store.canAddApplication
-                    ? widget.navigation.openAdd
-                    : null,
-                tooltip: store.canAddApplication
-                    ? 'Tambah Lamaran'
-                    : 'Tambah lamaran belum tersedia',
-                shape: const CircleBorder(),
-                backgroundColor: store.canAddApplication
-                    ? AppColors.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                foregroundColor: store.canAddApplication
-                    ? Colors.white
-                    : Theme.of(context).disabledColor,
-                elevation: 0,
-                child: const Icon(Icons.add, size: 36),
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       );
     },
   );
-  Widget _application(Application app) => InkWell(
-    onTap: () => widget.navigation.openDetail(app.id),
-    borderRadius: BorderRadius.circular(20),
-    child: _surface(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+
+  Widget _goal() {
+    final activity = streak;
+    final distribution = store.distribution();
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: _label(
-                  app.company
-                      .split(' ')
-                      .where((s) => s.isNotEmpty)
-                      .take(2)
-                      .map((s) => s[0])
-                      .join(),
-                  13,
-                  color: AppColors.primary,
-                  bold: true,
-                ),
+          Semantics(
+            key: const ValueKey('home-weekly-goal'),
+            container: true,
+            button: true,
+            label: 'Detail target mingguan',
+            value:
+                '${store.weeklyAchieved} dari ${store.weeklyGoal.target} lamaran, $precisePercent. Streak ${activity.consecutiveWeeks} minggu.',
+            onTap: weeklyGoal,
+            child: Material(
+              color: AppPalette.of(context).surface,
+              child: InkWell(
+                excludeFromSemantics: true,
+                focusNode: _goalFocus,
+                focusColor: AppPalette.of(context).focus.withValues(alpha: .22),
+                onTap: weeklyGoal,
+                child: ExcludeSemantics(child: _target(activity)),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _label(app.company, 14, bold: true),
-                    _label(
-                      '${app.location} · ${app.workType.label}',
-                      12,
-                      color: AppColors.gray,
-                    ),
-                  ],
-                ),
-              ),
-              if (MediaQuery.sizeOf(context).width >= 350 &&
-                  MediaQuery.textScalerOf(context).scale(12) <= 15)
-                StatusChip(status: app.status),
-            ],
-          ),
-          if (MediaQuery.sizeOf(context).width < 350 ||
-              MediaQuery.textScalerOf(context).scale(12) > 15)
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [StatusChip(status: app.status)],
             ),
-          const Divider(height: 12, color: AppColors.border),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 10,
-            children: [
-              _label(app.position, 12, bold: true),
-              _label(
-                AppDates.formatDate(app.appliedAt),
-                11,
-                color: AppColors.gray,
-              ),
-            ],
+          ),
+          Divider(height: 1, color: AppPalette.of(context).outlineVariant),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.sm,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked = MediaQuery.textScalerOf(context).scale(12) > 18;
+                final metrics = [
+                  _metric(
+                    'total',
+                    'Total lamaran',
+                    store.applications.length,
+                    AppPalette.of(context).navy,
+                  ),
+                  _metric(
+                    'interview',
+                    'Interview',
+                    distribution[RecruitmentStatus.interview] ?? 0,
+                    AppPalette.of(context).textPrimary,
+                  ),
+                  _metric(
+                    'offering',
+                    'Offering',
+                    distribution[RecruitmentStatus.offering] ?? 0,
+                    AppPalette.of(context).textPrimary,
+                  ),
+                ];
+                return stacked
+                    ? Wrap(
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.xs,
+                        children: metrics,
+                      )
+                    : Row(
+                        children: [
+                          for (final metric in metrics) Expanded(child: metric),
+                        ],
+                      );
+              },
+            ),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(14),
+    );
+  }
+
+  Widget _metric(String id, String label, int value, Color color) => Column(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Text(
+        '$value',
+        key: ValueKey('home-$id'),
+        style: AppPalette.of(context).typography.metric.copyWith(color: color),
+      ),
+      Text(
+        label,
+        style: AppPalette.of(context).typography.caption,
+        textAlign: TextAlign.center,
+      ),
+    ],
+  );
+
+  Widget _target(ActivityStreak activity) {
+    final palette = AppPalette.of(context);
+    final start = store.weeklyGoal.weekStart;
+    final target = store.weeklyGoal.target;
+    final achieved = store.weeklyAchieved;
+    final end = start.add(const Duration(days: 6));
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Target mingguan', style: palette.typography.cardTitle),
+              ),
+              Text(
+                percent,
+                style: palette.typography.label.copyWith(color: palette.success),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(_dateRange(start, end), style: palette.typography.caption),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: 4,
+            children: [
+              Text(
+                '$achieved dari $target lamaran',
+                style: palette.typography.section,
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.successContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_outlined,
+                        size: 18,
+                        color: palette.textPrimary,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          'Streak ${activity.consecutiveWeeks} minggu',
+                          style: palette.typography.metadata.copyWith(
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (target > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            if (target <= 12)
+              Row(
+                children: [
+                  for (var i = 0; i < target; i++) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: i < achieved
+                              ? palette.success
+                              : palette.chartTrack,
+                          borderRadius: BorderRadius.circular(AppRadius.line),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            else
+              LinearProgressIndicator(
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(AppRadius.line),
+                value: store.weeklyProgress,
+                color: palette.success,
+                backgroundColor: palette.chartTrack,
+                semanticsLabel: 'Capaian mingguan',
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _agendaList() {
+    final agendas =
+        store.agendas
+            .where((a) => !a.scheduledAt.isBefore(store.referenceInstantUtc))
+            .toList()
+          ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeading(
+          'Jadwal Mendatang',
+          TextButton(
+            key: const ValueKey('home-see-schedule'),
+            onPressed: () => widget.navigation.showTab(AppTab.schedule),
+            child: const Text('Lihat semua ›'),
+          ),
+        ),
+        if (agendas.isEmpty)
+          const AppFeedback(
+            kind: AppFeedbackKind.empty,
+            title: 'Tidak ada jadwal mendatang.',
+          )
+        else
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (index, agenda) in agendas.take(2).indexed) ...[
+                  if (index > 0)
+                    Divider(height: 1, color: AppPalette.of(context).border),
+                  _agenda(
+                    agenda,
+                    onTap: () =>
+                        widget.navigation.openDetail(agenda.applicationId),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _agenda(
+    Agenda agenda, {
+    required VoidCallback onTap,
+    bool showRead = false,
+  }) {
+    final app = store.applicationById(agenda.applicationId);
+    final day = AppDates.wibDate(agenda.scheduledAt);
+    final time = AppDates.formatWib(agenda.scheduledAt)
+        .split(' ')
+        .skip(1)
+        .join(' ');
+    final status = agenda.type == AgendaType.interview
+        ? RecruitmentStatus.interview
+        : RecruitmentStatus.test;
+    final past = agenda.scheduledAt.isBefore(store.referenceInstantUtc);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (showRead)
+              Padding(
+                padding: const EdgeInsets.only(
+                  right: AppSpacing.xs,
+                  top: AppSpacing.xs,
+                ),
+                child: Icon(
+                  Icons.circle,
+                  size: 7,
+                  color: _read.contains(agenda.id)
+                      ? Colors.transparent
+                      : AppPalette.of(context).statusInk(status),
+                ),
+              )
+            else
+              Container(
+                width: MediaQuery.textScalerOf(context).scale(12) > 18
+                    ? 82
+                    : 76,
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(color: AppPalette.of(context).border),
+                  ),
+                ),
+                margin: const EdgeInsets.only(right: AppSpacing.xs),
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label(
+                      '${_days[day.weekday - 1]}, ${day.day} ${_months[day.month - 1]}',
+                      12,
+                      color: AppPalette.of(context).primaryDark,
+                      bold: true,
+                    ),
+                    _label(time, 12, color: AppPalette.of(context).gray),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _recordHeading(
+                    app?.company ?? (showRead ? 'Jadwal lamaran' : 'Lamaran'),
+                    status,
+                  ),
+                  if (showRead) ...[
+                    Text(switch ((agenda.type, past)) {
+                      (AgendaType.interview, false) => 'Interview mendatang',
+                      (AgendaType.interview, true) => 'Jadwal interview lalu',
+                      (AgendaType.test, false) => 'Psikotes terjadwal',
+                      (AgendaType.test, true) => 'Jadwal psikotes lalu',
+                    }, style: AppPalette.of(context).typography.caption),
+                    Text(
+                      AppDates.formatWib(agenda.scheduledAt),
+                      style: AppPalette.of(context).typography.caption,
+                    ),
+                  ] else if (app != null)
+                    Text(
+                      app.position,
+                      style: AppPalette.of(context).typography.caption,
+                    ),
+                  if (agenda.locationOrLink.isNotEmpty)
+                    Text(
+                      agenda.locationOrLink,
+                      style: AppPalette.of(context).typography.caption,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recent() {
+    final apps = store.applications.toList()
+      ..sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
+    return Column(
+      key: const ValueKey('home-recents'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeading(
+          'Lamaran terbaru',
+          TextButton(
+            key: const ValueKey('home-see-board'),
+            onPressed: () => widget.navigation.showTab(AppTab.board),
+            child: const Text('Lihat semua'),
+          ),
+        ),
+        if (apps.isEmpty)
+          const AppFeedback(
+            kind: AppFeedbackKind.empty,
+            title: 'Belum ada lamaran.',
+          )
+        else
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (index, app) in apps.take(3).indexed) ...[
+                  if (index > 0)
+                    Divider(height: 1, color: AppPalette.of(context).border),
+                  InkWell(
+                    onTap: () => widget.navigation.openDetail(app.id),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _recordHeading(app.company, app.status),
+                          const SizedBox(height: 4),
+                          Text(
+                            app.position,
+                            style: AppPalette.of(context).typography.body,
+                          ),
+                          Text(
+                            '${AppDates.formatDate(app.appliedAt)} · ${app.source}',
+                            style: AppPalette.of(context).typography.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _sectionHeading(String text, Widget trailing) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      runSpacing: 4,
+      children: [
+        Text(text, style: AppPalette.of(context).typography.section),
+        trailing,
+      ],
     ),
   );
+
+  Widget _recordHeading(String name, RecruitmentStatus status) => LayoutBuilder(
+    builder: (context, constraints) {
+      final label = Text(name, style: AppPalette.of(context).typography.strong);
+      final chip = StatusChip(status: status, compact: true);
+      return constraints.maxWidth < 190 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18
+          ? Wrap(spacing: AppSpacing.xs, runSpacing: 4, children: [label, chip])
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: label),
+                const SizedBox(width: 4),
+                chip,
+              ],
+            );
+    },
+  );
+}
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+String _dateRange(DateTime start, DateTime end) {
+  if (start.month == end.month) {
+    return '${start.day}–${end.day} ${_months[end.month - 1]}';
+  }
+  return '${start.day} ${_months[start.month - 1]} – ${end.day} ${_months[end.month - 1]}';
 }
