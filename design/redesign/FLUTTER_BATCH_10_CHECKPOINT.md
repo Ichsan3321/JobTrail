@@ -31,3 +31,7 @@ No application change, analyzer rerun, signup/resend attempt, dashboard mutation
 ## Owner follow-up | 8 December 2026
 
 Following manual installation of the two branded auth templates, the owner reports that signup confirmation reached Gmail Spam, the link confirmed the account, and subsequent login succeeded. The owner also reports recovery email delivery and Gmail rendering. Recovery callback completion, primary Inbox placement for signup, and the cause of the original reported non-delivery remain unverified. [Batch 12B email checkpoint](FLUTTER_BATCH_12B_AUTH_EMAIL_CHECKPOINT.md)
+
+## Closure evidence | 8 December 2026
+
+The owner manually confirmed PASS for signup and email confirmation, password recovery, and Google Sign-In on the final HTTPS V2 deployment. This supersedes the previous pending status for those journeys. Previous Spam placement and the cause of the earlier non-delivery remain separate matters. [Final hosted evidence](FLUTTER_BATCH_12B_AUTH_EMAIL_CHECKPOINT.md)

@@ -1,6 +1,6 @@
 # Flutter Batch 12B | Academic Vercel deployment preparation
 
-**Ready for approval.** Local connected candidate built and packaged. No hosted project, deployment, domain assignment, Git push, or authentication settings change was made.
+**Closed for the academic release.** Feature freeze is active. The preparation and deployment sections retain their historical context.
 
 ## Target and source
 
@@ -62,7 +62,7 @@ node $vercel deploy --prebuilt --prod --scope bem-f
 
 ## Approved deployment | 8 December 2026
 
-**Deployed to the approved academic hostname. Release QA remains open.** Vercel verified the exact domain assignment and the owner `bem-f` before upload. The first V2 deployment is `dpl_2xm3Uwt6ZD3XRBuXLxqM17syZXiD`, READY, on project `prj_7AA5aUfChjhOxi78YLdBzwOBwkpV`. Vercel deployment metadata matched `recovery/flutter-v2-baseline` and `89d30221d0516f6ec4b9771078609109a0fff599`. The upload used the approved locally compiled artifact. [Hosted V2](https://jobtrail-v2-its.vercel.app/) · [Vercel deployment](https://vercel.com/bem-f/jobtrail-v2-its/2xm3Uwt6ZD3XRBuXLxqM17syZXiD)
+**Deployed to the approved academic hostname.** Vercel verified the exact domain assignment and the owner `bem-f` before upload. The first V2 deployment is `dpl_2xm3Uwt6ZD3XRBuXLxqM17syZXiD`, READY, on project `prj_7AA5aUfChjhOxi78YLdBzwOBwkpV`. Vercel deployment metadata matched `recovery/flutter-v2-baseline` and `89d30221d0516f6ec4b9771078609109a0fff599`. The upload used the approved locally compiled artifact. [Hosted V2](https://jobtrail-v2-its.vercel.app/) · [Vercel deployment](https://vercel.com/bem-f/jobtrail-v2-its/2xm3Uwt6ZD3XRBuXLxqM17syZXiD)
 
 ### Security and configuration
 
@@ -79,9 +79,9 @@ node $vercel deploy --prebuilt --prod --scope bem-f
 | Hosted root, callback query delivery, and headers | PASS | Root and three inert callback URLs returned the exact packaged index without a redirect. Cache revalidation and no-referrer headers were present. This validates transport and routing. |
 | Public signup and recovery entry navigation | PASS | Opened both forms from hosted sign-in at 393 × 852. No requests were submitted. |
 | Synthetic email/password login | PASS | The owner entered credentials in the dedicated hosted browser. The agent observed authenticated Home and a successful snapshot on refresh. |
-| Signup email delivery and confirmation callback | BLOCKED | Awaiting owner’s hosted synthetic alias check after dashboard allowlist confirmation. |
-| Password recovery and completed password reset | BLOCKED | Awaiting owner-controlled synthetic recovery inbox and completed hosted reset. |
-| Google OAuth return on hosted HTTPS | BLOCKED | The Google button rendered at both widths. Awaiting owner’s hosted identity login and callback result after dashboard allowlist confirmation. |
+| Signup and email confirmation on V2 HTTPS | PASS (owner-confirmed) | Owner manually verified the flow. Previous Spam placement remains a limitation. Current inbox placement was not separately reported. |
+| Forgot Password and recovery on V2 HTTPS | PASS (owner-confirmed) | Owner manually confirmed the hosted recovery flow passed. No repeat test at closure. |
+| Google OAuth return on hosted HTTPS | PASS (owner-confirmed) | Owner manually verified hosted Google Sign-In. The agent previously observed the control on mobile and desktop. |
 | Connected Home and five-tab navigation | PASS | Observed Home, Board, Schedule, Documents, and Statistics on hosted V2. |
 | Session persistence after refresh | PASS | Reload returned to authenticated Home and the app re-fetched an HTTP 200 database snapshot. |
 | Create, reload, retrieve and delete exact synthetic record | PASS | Created `PT QA JobTrail 12B D3F9` through Flutter, retrieved it after reload at revision 1 with status Applied, and opened Detail. Fixture ID: 3952c1db-2f20-4f91-974d-9242223e0d95. Deleted only that fixture. A second authenticated HTTP 200 snapshot excluded the fixture and the total returned from 20 to the prior 19. |
@@ -90,4 +90,10 @@ node $vercel deploy --prebuilt --prod --scope bem-f
 | V1 availability and signed-out regression smoke | PASS | Existing public V1 responded 200 and opened its original sign-in UI after splash. The unrelated original V2 hostname also remained available. |
 | V1 authenticated regression | NOT TESTED | The protected existing V1 deployment was left untouched. No authenticated V1 flow was exercised. |
 
-No destructive rollback was attempted. There is no previous V2 deployment. If a critical QA failure is found, pause onward release and report it before any maintenance page or rollback decision. Do not expand release or mark production-ready until the mandatory checks are evidenced. The exact redirect additions are owner-verified. The next step is to finish the sequential synthetic auth checks and the connected persistence smoke in the dedicated hosted QA session.
+## Final engineering closure | 8 December 2026
+
+The owner confirmed the remaining three hosted authentication journeys. These results are independent of the agent's observed login and reload checks. Public availability was rechecked on V1 and V2, and the 74 local Web output checksums matched again. The Batch 12A APK hash and signature match the recorded build. Flutter, Android, Web, assets and dependency files have no later changes requiring a rebuild.
+
+Batch 12B and the academic engineering roadmap are closed under feature freeze. Hosted two-account isolation, connected Android acceptance on the exact APK, physical-device QA, native Windows and authenticated V1 regression remain outside verified coverage. The initial deployment has no prior V2 rollback target. Preserve V1 and follow the handoff for V2 rollback.
+
+GitHub V2 was read directly and matched the local tracking ref at 0b39bb994addcbb84f83482a766621934342dfdc. Synchronize the local closure commit to the academic V2 branch only after owner approval using a normal fast-forward push. [Academic release handoff](JOBTRAIL_V2_ACADEMIC_RELEASE_NOTES.md)

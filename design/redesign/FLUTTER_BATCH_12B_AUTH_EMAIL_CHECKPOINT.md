@@ -33,3 +33,7 @@ The owner also reports that Google Sign-In was initially disabled on localhost b
 ## Hosted V2 deployment follow-up | 8 December 2026
 
 The approved branded templates remained in place during V2 publication. Vercel served the expected login build and the three callback query routes. The work session could not modify or read back the Supabase redirect allowlist. The owner reports adding and verifying exactly the three authorized V2 entries, with 11 total redirects. Existing Site URL, V1 and localhost redirects, and Android deep links remain in place. No Google Cloud change was made. Redirect configuration is PASS on owner dashboard evidence. Hosted email delivery, Gmail rendering at this origin, and actual callback outcomes are pending owner evidence. Earlier Gmail and localhost results remain owner-reported historical evidence. [Deployment QA matrix](FLUTTER_BATCH_12B_CHECKPOINT.md#hosted-qa-matrix)
+
+## Owner-confirmed final hosted verification | 8 December 2026
+
+The owner confirmed PASS on hosted V2 HTTPS for signup and email confirmation, Forgot Password and recovery, and Google Sign-In. Hosted email/password login and session refresh had separate agent-observed evidence. No tests were repeated at engineering closure. Previous Gmail Spam placement and recovery rendering remain historical owner evidence. The owner did not separately report inbox placement or appearance for this final hosted run. [Final deployment QA matrix](FLUTTER_BATCH_12B_CHECKPOINT.md#hosted-qa-matrix)
