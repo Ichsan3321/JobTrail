@@ -18,9 +18,18 @@ class AppNavigation extends ChangeNotifier {
   int _navigationGeneration = 0;
   String? _scheduleApplicationId;
   String? _savedBoardApplicationId;
+  String? _updatedBoardApplicationId;
   AppTab get selectedTab => _selectedTab;
   String? get scheduleApplicationId => _scheduleApplicationId;
   String? get savedBoardApplicationId => _savedBoardApplicationId;
+
+  String? get updatedBoardApplicationId => _updatedBoardApplicationId;
+
+  void markApplicationUpdated(String id) {
+    if (_disposed || store.applicationById(id) == null) return;
+    _updatedBoardApplicationId = id;
+    notifyListeners();
+  }
 
   /// Changes when a new tab or application route takes navigation ownership.
   int get intentGeneration => _navigationGeneration;
@@ -115,7 +124,7 @@ class AppNavigation extends ChangeNotifier {
     }
     if (!store.allowsLocalWrites) return;
     _navigationGeneration++;
-    await navigator.push<String>(
+    final savedId = await navigator.push<String>(
       MaterialPageRoute(
         settings: RouteSettings(
           name: '/application/edit',
@@ -128,6 +137,7 @@ class AppNavigation extends ChangeNotifier {
         ),
       ),
     );
+    if (savedId == applicationId) markApplicationUpdated(applicationId);
   }
 
   ModalRoute<dynamic>? get _shellRoute {
@@ -204,6 +214,13 @@ class AppNavigation extends ChangeNotifier {
     );
 
     final savedId = await navigator.push(route);
+    if (applicationId != null &&
+        savedId == applicationId &&
+        savedId == confirmedId &&
+        ownsOrigin() &&
+        origin.isCurrent) {
+      markApplicationUpdated(applicationId);
+    }
     if (applicationId == null &&
         savedId != null &&
         savedId == confirmedId &&

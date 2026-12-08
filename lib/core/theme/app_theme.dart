@@ -1,77 +1,96 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_tokens.dart';
+import 'app_palette.dart';
 
 abstract final class AppTheme {
-  static ThemeData get light {
+  static final light = _build(AppPalette.light, Brightness.light);
+  static final midnight = _build(AppPalette.midnight, Brightness.dark);
+
+  static ThemeData _build(AppPalette palette, Brightness brightness) {
+    final colors = ColorScheme(
+      brightness: brightness,
+      primary: palette.primary,
+      onPrimary: palette.onPrimary,
+      primaryContainer: palette.primaryContainer,
+      onPrimaryContainer: palette.onPrimaryContainer,
+      secondary: palette.secondary,
+      onSecondary: palette.onSecondary,
+      tertiary: palette.warning,
+      onTertiary: palette.textPrimary,
+      tertiaryContainer: palette.warningContainer,
+      onTertiaryContainer: palette.warning,
+      error: palette.error,
+      onError: palette.onError,
+      errorContainer: palette.errorContainer,
+      onErrorContainer: palette.onErrorContainer,
+      surface: palette.surface,
+      onSurface: palette.textPrimary,
+      onSurfaceVariant: palette.textSecondary,
+      surfaceContainerLowest: palette.surfaceLow,
+      surfaceContainerLow: palette.surfaceLow,
+      surfaceContainer: palette.surfaceContainer,
+      surfaceContainerHigh: palette.surfaceHigh,
+      surfaceContainerHighest: palette.surfaceHigh,
+      outline: palette.outline,
+      outlineVariant: palette.outlineVariant,
+      scrim: palette.scrim,
+      shadow: palette.shadow,
+    );
     final base = ThemeData(
       useMaterial3: true,
       visualDensity: VisualDensity.standard,
       fontFamily: AppTypography.bodyFamily,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.primary,
-        onPrimary: AppColors.white,
-        primaryContainer: AppColors.primaryLight,
-        onPrimaryContainer: AppColors.primaryDark,
-        secondary: AppColors.mint,
-        onSecondary: AppColors.navy,
-        tertiary: AppColors.peach,
-        onTertiary: AppColors.navy,
-        error: AppColors.error,
-        onError: AppColors.white,
-        errorContainer: AppColors.errorTint,
-        onErrorContainer: AppColors.error,
-        surface: AppColors.white,
-        onSurface: AppColors.navy,
-        surfaceContainerLowest: AppColors.white,
-        surfaceContainerLow: AppColors.surfaceLow,
-        surfaceContainer: AppColors.background,
-        surfaceContainerHigh: AppColors.surfaceHigh,
-        surfaceContainerHighest: AppColors.border,
-        outline: AppColors.border,
-      ),
+      colorScheme: colors,
+      extensions: [palette],
     );
-    final colors = base.colorScheme;
-    final text = base.textTheme;
+    final type = palette.typography;
+    OutlineInputBorder fieldBorder(Color color, {double width = 1}) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
     return base.copyWith(
-      scaffoldBackgroundColor: colors.surfaceContainer,
-      textTheme: text.copyWith(
-        displayLarge: text.displayLarge?.copyWith(
-          fontFamily: AppTypography.headingFamily,
-        ),
-        displayMedium: text.displayMedium?.copyWith(
-          fontFamily: AppTypography.headingFamily,
-        ),
-        displaySmall: text.displaySmall?.copyWith(
-          fontFamily: AppTypography.headingFamily,
-        ),
-        headlineLarge: AppTypography.heading.copyWith(fontSize: 32),
-        headlineMedium: AppTypography.heading,
-        headlineSmall: AppTypography.section,
-        titleLarge: AppTypography.section,
-        bodyLarge: AppTypography.body.copyWith(fontSize: 16),
-        bodyMedium: AppTypography.body,
-        bodySmall: AppTypography.caption,
+      scaffoldBackgroundColor: palette.background,
+      disabledColor: palette.disabledText,
+      dividerColor: palette.outlineVariant,
+      textTheme: base.textTheme.copyWith(
+        displayLarge: type.display,
+        displayMedium: type.display,
+        displaySmall: type.metric,
+        headlineLarge: type.display,
+        headlineMedium: type.heading,
+        headlineSmall: type.section,
+        titleLarge: type.section,
+        titleMedium: type.cardTitle,
+        titleSmall: type.strong,
+        bodyLarge: type.body,
+        bodyMedium: type.body,
+        bodySmall: type.caption,
+        labelLarge: type.button,
+        labelMedium: type.label,
+        labelSmall: type.metadata,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.surfaceContainer,
-        foregroundColor: colors.onSurface,
-        titleTextStyle: AppTypography.section,
+        backgroundColor: palette.surface,
+        foregroundColor: palette.textPrimary,
+        titleTextStyle: type.section,
         scrolledUnderElevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: colors.surfaceContainerLowest,
+        color: palette.surface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: colors.outline),
+          side: BorderSide(color: palette.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(44, 48),
+          minimumSize: AppControl.target,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.button),
           ),
@@ -79,22 +98,30 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colors.surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.button),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.button),
-          borderSide: BorderSide(color: colors.outline),
+        fillColor: palette.surface,
+        labelStyle: type.label,
+        hintStyle: type.caption,
+        border: fieldBorder(palette.outline),
+        enabledBorder: fieldBorder(palette.outline),
+        disabledBorder: fieldBorder(palette.outlineVariant),
+        focusedBorder: fieldBorder(palette.focus, width: AppControl.focusWidth),
+        errorBorder: fieldBorder(palette.error),
+        focusedErrorBorder: fieldBorder(
+          palette.error,
+          width: AppControl.focusWidth,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colors.surface,
-        indicatorColor: colors.primaryContainer,
-        labelTextStyle: const WidgetStatePropertyAll(AppTypography.label),
+        backgroundColor: palette.surface,
+        indicatorColor: palette.primaryContainer,
+        labelTextStyle: WidgetStatePropertyAll(type.navigation),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        modalBackgroundColor: colors.surface,
+        modalBackgroundColor: palette.surface,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: palette.surface,
+        surfaceTintColor: Colors.transparent,
       ),
     );
   }

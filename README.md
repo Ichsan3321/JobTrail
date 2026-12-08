@@ -1,47 +1,45 @@
-# JobTrail
+# JobTrail V2
 
-Job & Internship Application Tracker untuk mahasiswa dan fresh graduate. Flutter/Dart; target pengembangan Android dan Web.
+JobTrail membantu mahasiswa dan lulusan baru mencatat lamaran kerja atau magang, memantau tahapan rekrutmen, mengatur agenda, dan mengelola metadata dokumen. Proyek ini dibuat untuk mata kuliah Emerging Technology di Institut Teknologi Sepuluh Nopember.
 
-Tujuh screen terintegrasi tersedia di mode demo dengan `JobTrailStore` in-memory.
-Mode Supabase memuat snapshot akun setelah login email/password. Home, Board,
-Detail, Jadwal, Dokumen dan Statistik membaca data akun yang sama dari AppShell.
-Form Tambah/Edit dan aksi tulis menunggu integrasi layar.
+**Rilis akademik selesai dan berada dalam feature freeze.** Gunakan [JobTrail V2 Web](https://jobtrail-v2-its.vercel.app/) untuk demonstrasi terhubung. [JobTrail V1.2.0](https://jobtrail-its.vercel.app/) tetap tersedia secara terpisah. Rilis akademik ini tidak memberikan persetujuan produksi. [Catatan rilis dan handoff](design/redesign/JOBTRAIL_V2_ACADEMIC_RELEASE_NOTES.md)
 
-## Menjalankan
+## Fitur utama
+
+- **Beranda dan Statistik** menampilkan ringkasan, target mingguan, tren, dan distribusi yang dihitung dari data akun.
+- **Board, Detail, dan Form Lamaran** menyediakan pencarian, filter, CRUD, riwayat status, dan perlindungan draf. Pilih perusahaan dari direktori bawaan atau masukkan nama secara manual.
+- **Jadwal** mengelola agenda wawancara atau tes yang terkait dengan lamaran, dengan tampilan waktu WIB.
+- **Dokumen** mengelola metadata CV dan portofolio serta relasi dengan lamaran. Dokumen yang masih ditautkan dilindungi dari penghapusan.
+- **Akun** mendukung tema Light dan Midnight serta autentikasi sesuai platform.
+
+## Arsitektur
+
+Flutter dan Dart menjalankan antarmuka Android dan Web. Auth provider mengelola sesi Supabase Auth. AppShell dan lima tab menggunakan satu `JobTrailStore`. Store mengirim operasi melalui `JobTrailRepository`. Implementasi Supabase membaca snapshot akun dan menulis melalui RPC PostgreSQL dengan pemeriksaan revisi dan pemilik. Indikator di Beranda dan Statistik berasal dari snapshot yang sama. Mode mock memakai repository lokal untuk demonstrasi tanpa backend. Web akademik disajikan sebagai berkas statis di Vercel. [Arsitektur](docs/ARCHITECTURE.md) · [Kontrak backend](docs/BACKEND_CONTRACT.md)
+
+## Menjalankan dan membangun
+
+Gunakan Flutter 3.47.9 (Dart 3.13.7) dengan `pubspec.lock` yang tersedia.
 
 ```powershell
 flutter pub get
 flutter run -d chrome --web-hostname=localhost --web-port=3000 --dart-define=JOBTRAIL_AUTH_MODE=mock
 ```
 
-Untuk Chrome dengan konfigurasi Supabase lokal yang sudah disiapkan tim:
+Untuk mode terhubung, salin [contoh konfigurasi](.env.jobtrail.example) ke file lokal yang diabaikan Git, `.env.jobtrail.json`. Gunakan mode `supabase`, URL proyek yang disetujui, publishable key, dan origin yang tepat. Definisi Dart disertakan dalam hasil build, sehingga file ini hanya boleh memuat konfigurasi klien publik.
 
 ```powershell
-flutter run -d chrome --web-hostname=localhost --web-port=3000 --dart-define-from-file=.env.jobtrail.json
+flutter run -d chrome --web-hostname=localhost --web-port=3000 --dart-define-from-file=.env.jobtrail.json --dart-define=JOBTRAIL_ENABLE_CONNECTED_AGENDA_ACTIONS=true --dart-define=JOBTRAIL_EXPERIMENTAL_CLOUD_PDF=false
+flutter build web --release --no-web-resources-cdn --target=lib/main.dart --dart-define-from-file=.env.jobtrail.json --dart-define=JOBTRAIL_ENABLE_CONNECTED_AGENDA_ACTIONS=true --dart-define=JOBTRAIL_EXPERIMENTAL_CLOUD_PDF=false
+flutter build apk --release --target=lib/main.dart --dart-define-from-file=.env.jobtrail.json --dart-define=JOBTRAIL_ENABLE_CONNECTED_AGENDA_ACTIONS=true --dart-define=JOBTRAIL_EXPERIMENTAL_CLOUD_PDF=false
 ```
 
-Lihat [konfigurasi Auth](docs/AUTH_UI.md#run-locally), [uji Chrome dua akun dan
-handoff layar](docs/PERSISTENCE_HANDOFF.md), serta [kontrak repository](docs/BACKEND_CONTRACT.md).
+Web yang mendukung Google harus dibangun dengan `JOBTRAIL_GOOGLE_OAUTH_ENABLED=true` dan `JOBTRAIL_WEB_ORIGIN` sesuai origin yang diizinkan. Untuk mereproduksi artefak akademik, gunakan flag dan versi toolchain pada [Checkpoint Web](design/redesign/FLUTTER_BATCH_12B_CHECKPOINT.md) dan [Checkpoint APK](design/redesign/FLUTTER_BATCH_12A_CHECKPOINT.md), termasuk konfigurasi NDK lokal bila toolchain default mengalami kegagalan yang sama.
 
-## Interaksi di mode demo
+## Autentikasi dan batasan
 
-- Home menampilkan target mingguan, ringkasan, agenda dan lamaran dari store; notifikasi bersifat lokal/demo.
-- Board menyediakan pencarian, filter, urutan dan pratinjau sebelum Detail. Detail membuka ID yang benar, status/history, hapus dengan konfirmasi, agenda terkait dan pratinjau metadata dokumen.
-- Form tambah/edit memvalidasi input, mempertahankan ID saat edit dan meminta konfirmasi pembatalan draft. Tambah sukses kembali ke Board; edit kembali ke Detail.
-- Jadwal menampilkan filter dan kalender serta menambah agenda terkait lamaran yang memenuhi syarat. Simpan memperbarui store dan tampilan yang mendengarkan perubahan.
-- Dokumen mendukung pencarian, tambah/edit/hapus dan pratinjau **metadata saja**. File tidak diunggah atau dibuka. Dokumen yang masih direferensikan tidak dapat dihapus.
-- Statistik menghitung distribusi status terkini, target mingguan, konversi interview tercatat dan tren dari store; periode memfilter berdasarkan tanggal lamaran. Streak dan response rate tidak diklaim sebagai data nyata.
+| Platform | Dukungan dan bukti |
+| --- | --- |
+| Web akademik | Login email/password dan pemulihan sesi setelah reload diverifikasi. Pemilik proyek mengonfirmasi signup melalui email, reset password, dan Google Sign-In pada origin HTTPS. |
+| Android | Email/password dan deep link konfirmasi/pemulihan tersedia dalam kode. APK akademik terbukti terpasang dan mencapai layar login pada emulator. Perjalanan terhubung lengkap pada APK ini belum diverifikasi. Google Sign-In dibatasi ke Web. |
 
-`referenceDate` adalah tanggal sipil demo; `referenceInstantUtc` menggunakan clock terinjeksi (default 17 November 2026 09:00 WIB). Instant agenda, history dan metadata disimpan UTC dan ditampilkan WIB. Agenda sebelum instant acuan adalah lewat; tepat pada atau setelahnya belum lewat.
-
-App memiliki satu MaterialApp, root navigator dan AppShell lima tab; tiap tab memiliki header sendiri. Fokus keyboard/semantik target mingguan, label form, pilihan filter dan ukuran target telah diperbaiki dan diuji sebagian. QA screen reader/device tetap diperlukan.
-
-## Verifikasi
-
-```powershell
-flutter analyze
-flutter test
-git diff --check
-```
-
-Lihat [QA](docs/QA.md) untuk bukti dan batasannya, [release checklist](docs/FRONTEND_RELEASE.md), [arsitektur](docs/ARCHITECTURE.md), [GSM](docs/GSM.md), [data dan metrik](docs/DUMMY_DATA.md), dan [kontribusi](docs/CONTRIBUTING.md). [AGENTS.md](AGENTS.md) tetap mengatur koordinasi dan ownership.
+Isolasi dua akun pada proyek hosted belum terverifikasi. PDF privat hosted nonaktif dan alur terhubung memakai metadata dokumen. Pratinjau PDF lokal telah diuji pada bukti terpisah Batch 05, sedangkan pratinjau PDF dan penggantian tema kontekstual belum dituntaskan pada paket akhir. Email signup sebelumnya pernah masuk Spam. APK memakai tanda tangan debug untuk sideload akademik. Pengujian native Windows standar pernah terhambat toolchain MSVC/PDFium. [Ringkasan bukti akademik](design/redesign/JOBTRAIL_V2_ACADEMIC_EVIDENCE.md) · [Roadmap](design/redesign/JOBTRAIL_V2_ACADEMIC_ROADMAP.md)

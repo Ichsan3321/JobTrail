@@ -3,7 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/routes/app_navigation.dart';
+import '../../core/theme/app_layout.dart';
+import '../../core/theme/app_palette.dart';
+import '../../widgets/app_interactive_surface.dart';
+import '../../widgets/app_task_overlay.dart';
+import '../../data/company_directory.dart';
 import '../../data/jobtrail_repository.dart';
+import 'company_directory_field.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
@@ -22,6 +28,7 @@ class ApplicationFormScreen extends StatefulWidget {
     this.applicationId,
     this.ownsNavigation,
     this.onConnectedSaved,
+    this.companyDirectory,
   });
 
   final JobTrailStore store;
@@ -29,6 +36,7 @@ class ApplicationFormScreen extends StatefulWidget {
   final String? applicationId;
   final bool Function()? ownsNavigation;
   final ValueChanged<String>? onConnectedSaved;
+  final CompanyDirectory? companyDirectory;
 
   @override
   State<ApplicationFormScreen> createState() => _ApplicationFormScreenState();
@@ -37,15 +45,14 @@ class ApplicationFormScreen extends StatefulWidget {
 enum _CreateSnapshotState { unseen, observed, removed }
 
 class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
-  // The palette follows JobTrail's shared GSM. Move these to AppTokens only
-  // after coordinating with the owner of the shared theme.
-  static const _navy = Color(0xFF1E2A4A);
-  static const _gray = Color(0xFF5A6380);
-  static const _primary = Color(0xFF5B5BF0);
-  static const _primaryDark = Color(0xFF4343C9);
-  static const _primaryLight = Color(0xFFEEEEFF);
-  static const _background = Color(0xFFF7F7FC);
-  static const _border = Color(0xFFE4E4F0);
+  AppPalette get _palette => AppPalette.of(context);
+  Color get _navy => _palette.navy;
+  Color get _gray => _palette.gray;
+  Color get _primary => _palette.primary;
+  Color get _primaryDark => _palette.primaryDark;
+  Color get _primaryLight => _palette.primaryLight;
+  Color get _background => _palette.background;
+  Color get _border => _palette.border;
 
   ColorScheme get _colors => Theme.of(context).colorScheme;
 
@@ -81,6 +88,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _company;
+  String? _companyId;
   late final TextEditingController _position;
   late final TextEditingController _location;
   late final TextEditingController _salary;
@@ -101,6 +109,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   // Captured when edit opens. Never silently replace with a newer revision.
   int? _editExpectedRevision;
   bool _hadEditingRecord = false;
+  String? _editingCompany;
   bool _editNeedsReview = false;
   bool _editOutcomeUnknown = false;
   ApplicationDraft? _submittedEditDraft;
@@ -167,10 +176,12 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         ? widget.store.applicationById(widget.applicationId!)
         : null;
     _hadEditingRecord = app != null;
+    _editingCompany = app?.company;
     _editExpectedRevision = _isEditing && widget.store.isConnected
         ? widget.store.applicationRevision(widget.applicationId!)
         : null;
     _company = TextEditingController(text: app?.company ?? '');
+    _companyId = app?.companyId;
     _position = TextEditingController(text: app?.position ?? '');
     _location = TextEditingController(text: app?.location ?? '');
     _salary = TextEditingController(text: app?.salary?.toString() ?? '');
@@ -239,19 +250,21 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     final missing = _confirmedRecordMissing;
     final matchOnly = _matchingServerStateUnconfirmed;
     final committedWithoutHandoff = _submissionCommitted && !_ownsNavigation;
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(
-              missing
-                  ? 'Lamaran tidak ada di snapshot terbaru'
-                  : matchOnly
-                  ? 'Edit belum terkonfirmasi'
-                  : committedWithoutHandoff
-                  ? 'Kembali dari formulir?'
-                  : 'Batalkan perubahan?',
-            ),
-            content: Text(
+    return await showAppTask<bool>(
+          context,
+          placement: AppTaskPlacement.taskConfirmation,
+          builder: (context, actions) => AppTaskLayout(
+            key: const ValueKey('form-discard-task'),
+            onDismiss: actions.dismiss,
+            dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+            title: missing
+                ? 'Lamaran tidak ada di snapshot terbaru'
+                : matchOnly
+                ? 'Edit belum terkonfirmasi'
+                : committedWithoutHandoff
+                ? 'Kembali dari formulir?'
+                : 'Batalkan perubahan?',
+            body: Text(
               missing
                   ? 'Server telah menerima permintaan simpan, tetapi ID '
                         'lamaran tidak ditemukan setelah pembaruan data. '
@@ -268,20 +281,25 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                         'Yakin ingin meninggalkan draft?'
                   : 'Data yang belum disimpan akan hilang. Yakin ingin keluar?',
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Lanjut mengisi'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(
-                  _safeExitAvailable
+            footer: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                AppButton(
+                  kind: AppButtonKind.secondary,
+                  onPressed: () => actions.complete(false),
+                  label: 'Lanjut mengisi',
+                ),
+                AppButton(
+                  kind: AppButtonKind.destructive,
+                  onPressed: () => actions.complete(true),
+                  label: _safeExitAvailable
                       ? 'Kembali tanpa konfirmasi'
                       : 'Buang perubahan',
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ) ??
         false;
@@ -384,6 +402,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       final salaryText = _salary.text.trim();
       draft = ApplicationDraft(
         company: _company.text.trim(),
+        companyId: widget.store.supportsCompanyIdentity ? _companyId : null,
         position: _position.text.trim(),
         source: _source.trim(),
         appliedAt: _appliedAt,
@@ -669,11 +688,13 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       if (!mounted) {
         return;
       }
-      final decision = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Versi server telah berubah'),
-          content: Text(
+      final decision = await showAppTask<String>(
+        context,
+        builder: (context, actions) => AppTaskLayout(
+          title: 'Versi server telah berubah',
+          onDismiss: actions.dismiss,
+          dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+          body: Text(
             'Draft Anda tetap ada. Revisi saat form dibuka: '
             '${_editExpectedRevision ?? '-'}, revisi server: $revision.\n\n'
             'Versi server: ${server.company} — ${server.position} '
@@ -681,20 +702,25 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
             'Memilih Simpan draft saya akan memakai revisi baru saat '
             'Anda menekan Simpan lagi, dan dapat menimpa perubahan server.',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Pertahankan draft'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(dialogContext, 'server'),
-              child: const Text('Muat versi server'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, 'draft'),
-              child: const Text('Simpan draft saya'),
-            ),
-          ],
+          footer: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              TextButton(
+                onPressed: actions.dismiss,
+                child: const Text('Pertahankan draft'),
+              ),
+              OutlinedButton(
+                onPressed: () => actions.complete('server'),
+                child: const Text('Muat versi server'),
+              ),
+              FilledButton(
+                onPressed: () => actions.complete('draft'),
+                child: const Text('Simpan draft saya'),
+              ),
+            ],
+          ),
         ),
       );
       if (!_canUseRoute) return;
@@ -705,6 +731,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         _salary.text = server.salary?.toString() ?? '';
         _notes.text = server.notes;
         setState(() {
+          _editingCompany = server.company;
+          _companyId = server.companyId;
           _source = server.source;
           _appliedAt = server.appliedAt;
           _status = server.status;
@@ -740,6 +768,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     final remoteIds = app.documentIds.toSet();
     final draftIds = draft.documentIds.toSet();
     return app.company == draft.company &&
+        (!widget.store.supportsCompanyIdentity ||
+            app.companyId == draft.companyId) &&
         app.position == draft.position &&
         app.source == draft.source &&
         app.appliedAt.year == draft.appliedAt.year &&
@@ -840,7 +870,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
   InputDecoration _inputDecoration(IconData icon, String hint) =>
       InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: _gray, fontSize: 13),
+        hintStyle: TextStyle(color: _gray, fontSize: 13),
         prefixIcon: Icon(icon, size: 18, color: _gray),
         prefixIconConstraints: const BoxConstraints(minWidth: 43),
         filled: true,
@@ -850,11 +880,11 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
           horizontal: 14,
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _border),
+          borderSide: BorderSide(color: _border),
           borderRadius: BorderRadius.circular(14),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: _primary, width: 1.5),
+          borderSide: BorderSide(color: _palette.focus, width: 2),
           borderRadius: BorderRadius.circular(14),
         ),
         errorBorder: OutlineInputBorder(
@@ -875,21 +905,11 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Wrap(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: _navy,
-          ),
-        ),
+        Text(label, style: _palette.typography.label),
         if (isRequired)
           Text(' *', style: TextStyle(fontSize: 12, color: _colors.error)),
         if (optional)
-          const Text(
-            ' (Opsional)',
-            style: TextStyle(fontSize: 12, color: _gray),
-          ),
+          Text(' (Opsional)', style: TextStyle(fontSize: 12, color: _gray)),
       ],
     ),
   );
@@ -901,6 +921,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     required String hint,
     bool isRequired = false,
     bool optional = false,
+    FocusNode? focusNode,
+    ValueChanged<String>? onChanged,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -911,12 +933,10 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         label: isRequired ? '$label, wajib diisi' : label,
         child: TextFormField(
           controller: controller,
+          focusNode: focusNode,
+          onChanged: onChanged,
           readOnly: _formLocked,
-          style: const TextStyle(
-            color: _navy,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          style: _palette.typography.body,
           textInputAction: TextInputAction.next,
           validator: isRequired ? _required : null,
           decoration: _inputDecoration(icon, hint),
@@ -956,19 +976,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.25,
-                      fontWeight: FontWeight.w700,
-                      color: _navy,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11, color: _gray),
-                  ),
+                  Text(title, style: _palette.typography.section),
+                  Text(subtitle, style: _palette.typography.metadata),
                 ],
               ),
             ),
@@ -985,12 +994,27 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     title: 'Informasi Lamaran',
     subtitle: 'Perusahaan, posisi, dan tahap seleksi',
     children: [
-      _textField(
-        label: 'Nama Perusahaan',
+      CompanyDirectoryField(
         controller: _company,
-        icon: Icons.business_outlined,
-        hint: 'Contoh: Lentera Tech',
-        isRequired: true,
+        directory: widget.companyDirectory ?? BundledCompanyDirectory.instance,
+        enabled: !_formLocked,
+        selectedId: _companyId,
+        onSelected: (companyId) {
+          if (companyId == _companyId) return;
+          setState(() {
+            _companyId = companyId;
+            _dirty = true;
+          });
+        },
+        inputBuilder: (focusNode, onChanged, manual) => _textField(
+          label: 'Nama Perusahaan',
+          controller: _company,
+          icon: manual ? Icons.business_outlined : Icons.search,
+          hint: manual ? 'Nama perusahaan' : 'Cari nama perusahaan',
+          isRequired: true,
+          focusNode: focusNode,
+          onChanged: onChanged,
+        ),
       ),
       const SizedBox(height: 14),
       _textField(
@@ -1018,7 +1042,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                     ? FontWeight.w700
                     : FontWeight.w500,
               ),
-              backgroundColor: Colors.white,
+              backgroundColor: _palette.surface,
               selectedColor: _primaryLight,
               side: BorderSide(color: _source == source ? _primary : _border),
               shape: const StadiumBorder(),
@@ -1042,111 +1066,110 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
           ),
         ),
       const SizedBox(height: 14),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _fieldLabel('Tanggal Melamar', isRequired: true),
-                InkWell(
-                  key: const ValueKey('form-date-picker'),
-                  onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: _background,
-                      border: Border.all(color: _border),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.calendar_today_outlined,
-                          size: 17,
-                          color: _gray,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final stack =
+              constraints.maxWidth < 260 ||
+              MediaQuery.textScalerOf(context).scale(12) > 16;
+          final width = stack
+              ? constraints.maxWidth
+              : (constraints.maxWidth - AppSpacing.sm) / 2;
+          return Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              SizedBox(
+                width: width,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _fieldLabel('Tanggal Melamar', isRequired: true),
+                    AppInteractiveSurface(
+                      key: const ValueKey('form-date-picker'),
+                      onPressed: _formLocked ? null : _pickDate,
+                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today_outlined,
+                            size: 17,
+                            color: _gray,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
                             child: Text(
                               _dateLabel(_appliedAt),
-                              style: const TextStyle(
-                                color: _navy,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: _palette.typography.strong,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _fieldLabel('Status', isRequired: true),
-                PopupMenuButton<RecruitmentStatus>(
-                  key: const ValueKey('form-status-picker'),
-                  initialValue: _status,
-                  onSelected: _formLocked
-                      ? null
-                      : (value) => setState(() {
-                          _status = value;
-                          _dirty = true;
-                        }),
-                  itemBuilder: (_) => [
-                    for (final value in RecruitmentStatus.values)
-                      PopupMenuItem(
-                        value: value,
-                        child: StatusChip(status: value),
+                        ],
                       ),
+                    ),
                   ],
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: _background,
-                      border: Border.all(color: _border),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: StatusChip(status: _status),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 16,
-                          color: _gray,
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+              SizedBox(
+                width: width,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _fieldLabel('Status', isRequired: true),
+                    AppInteractiveSurface(
+                      key: const ValueKey('form-status-picker'),
+                      onPressed: _formLocked ? null : _pickStatus,
+                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: StatusChip(status: _status, compact: true),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(Icons.expand_more, size: 16, color: _gray),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     ],
   );
+
+  Future<void> _pickStatus() async {
+    final selected = await showAppTask<RecruitmentStatus>(
+      context,
+      builder: (context, actions) => AppTaskLayout(
+        title: 'Pilih Status',
+        onDismiss: actions.dismiss,
+        dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final status in RecruitmentStatus.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: AppInteractiveSurface(
+                  selected: status == _status,
+                  onPressed: () => actions.complete(status),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: StatusChip(status: status, compact: true),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !_routeCurrent || _formLocked) return;
+    setState(() {
+      _status = selected;
+      _dirty = true;
+    });
+  }
 
   void _selectWorkType(WorkType type) {
     if (_formLocked) return;
@@ -1198,7 +1221,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _workType == type
-                            ? Colors.white
+                            ? _palette.surface
                             : Colors.transparent,
                         border: _workType == type
                             ? Border.all(color: _border)
@@ -1267,88 +1290,88 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     ],
   );
 
-  Widget _footer() => Container(
-    decoration: const BoxDecoration(
-      color: Colors.white,
+  Widget _footer() => DecoratedBox(
+    decoration: BoxDecoration(
+      color: _palette.surface,
       border: Border(top: BorderSide(color: _border)),
     ),
     child: SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 112,
-              height: 48,
-              child: OutlinedButton(
-                onPressed:
-                    (_saving || (_submissionCommitted && !_safeExitAvailable))
-                    ? null
-                    : _cancel,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _navy,
-                  side: const BorderSide(color: _border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: AppTypography.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                child: const Text('Batal'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 48,
-                child: FilledButtonTheme(
-                  data: FilledButtonThemeData(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _primary,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppContentWidth(
+            maxWidth: 1024,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: AppControl.target,
+                            foregroundColor: _navy,
+                            backgroundColor: _palette.surface,
+                            textStyle: _palette.typography.strong.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                            side: BorderSide(color: _border),
+                          ),
+                          onPressed:
+                              _saving ||
+                                  (_submissionCommitted && !_safeExitAvailable)
+                              ? null
+                              : _cancel,
+                          child: const Text('Batal'),
+                        ),
                       ),
-                    ),
-                  ),
-                  child: AppButton(
-                    label: _saving
-                        ? 'Menyimpan...'
-                        : _pendingNavigationId != null
-                        ? 'Lanjut'
-                        : (_committedCreateId != null ||
-                              _committedEditId != null)
-                        ? 'Muat ulang'
-                        : _editNeedsReview
-                        ? 'Periksa server'
-                        : _createOutcomeUnknown
-                        ? 'Coba lagi'
-                        : (_isEditing ? 'Simpan Perubahan' : 'Simpan Lamaran'),
-                    onPressed:
-                        _saving ||
-                            _allowPop ||
-                            !_canUseRoute ||
-                            (_confirmedRecordMissing && _createOutcomeUnknown)
-                        ? null
-                        : _pendingNavigationId != null
-                        ? () => _completeNavigation(_pendingNavigationId!)
-                        : (_committedCreateId != null ||
-                              _committedEditId != null)
-                        ? _reloadCommittedWrite
-                        : _editNeedsReview
-                        ? _reviewEditServer
-                        : _canSubmit
-                        ? _save
-                        : null,
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        flex: 3,
+                        child: AppButton(
+                          label: _pendingNavigationId != null
+                              ? 'Lanjut'
+                              : (_committedCreateId != null ||
+                                    _committedEditId != null)
+                              ? 'Muat ulang'
+                              : _editNeedsReview
+                              ? 'Periksa server'
+                              : _createOutcomeUnknown
+                              ? 'Coba lagi'
+                              : (_isEditing
+                                    ? 'Simpan Perubahan'
+                                    : 'Simpan Lamaran'),
+                          loadingLabel: _saving ? 'Menyimpan...' : null,
+                          onPressed:
+                              _saving ||
+                                  _allowPop ||
+                                  !_canUseRoute ||
+                                  (_confirmedRecordMissing &&
+                                      _createOutcomeUnknown)
+                              ? null
+                              : _pendingNavigationId != null
+                              ? () => _completeNavigation(_pendingNavigationId!)
+                              : (_committedCreateId != null ||
+                                    _committedEditId != null)
+                              ? _reloadCommittedWrite
+                              : _editNeedsReview
+                              ? _reviewEditServer
+                              : _canSubmit
+                              ? _save
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -1378,67 +1401,67 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
         key: const ValueKey('S04'),
         backgroundColor: _background,
         appBar: AppBar(
-          backgroundColor: _background,
+          backgroundColor: _palette.surface,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           toolbarHeight: MediaQuery.textScalerOf(context).scale(20) > 25
               ? MediaQuery.textScalerOf(context).scale(48)
               : 60,
           automaticallyImplyLeading: false,
-          titleSpacing: 20,
-          title: Row(
-            children: [
-              Tooltip(
-                message: 'Kembali',
-                // The tooltip is visual only: label the icon inside the button
-                // so Chrome announces the actionable control as "Kembali".
-                excludeFromSemantics: true,
-                child: OutlinedButton(
-                  onPressed:
-                      (_saving || (_submissionCommitted && !_safeExitAvailable))
-                      ? null
-                      : _cancel,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    maximumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero,
-                    side: const BorderSide(color: _border),
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: _navy,
-                    size: 20,
-                    semanticLabel: 'Kembali',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _isEditing ? 'Edit Lamaran' : 'Tambah Lamaran',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: _navy,
+          titleSpacing: 0,
+          title: AppContentWidth(
+            maxWidth: 1024,
+            child: Row(
+              children: [
+                Tooltip(
+                  message: 'Kembali',
+                  // The tooltip is visual only: label the icon inside the button
+                  // so Chrome announces the actionable control as "Kembali".
+                  excludeFromSemantics: true,
+                  child: OutlinedButton(
+                    onPressed:
+                        (_saving ||
+                            (_submissionCommitted && !_safeExitAvailable))
+                        ? null
+                        : _cancel,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      maximumSize: const Size(48, 48),
+                      padding: EdgeInsets.zero,
+                      side: BorderSide(color: _border),
+                      backgroundColor: _palette.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    Text(
-                      _isEditing
-                          ? 'Perbarui informasi lamaran'
-                          : 'Catat lamaran kerja atau magang baru',
-                      style: const TextStyle(fontSize: 12, color: _gray),
+                    child: Icon(
+                      Icons.arrow_back,
+                      color: _navy,
+                      size: 20,
+                      semanticLabel: 'Kembali',
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _isEditing ? 'Edit Lamaran' : 'Tambah Lamaran',
+                        style: _palette.typography.section,
+                      ),
+                      Text(
+                        _isEditing
+                            ? 'Perbarui informasi lamaran'
+                            : 'Catat lamaran kerja atau magang baru',
+                        style: _palette.typography.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         body: SafeArea(
@@ -1449,37 +1472,74 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
               absorbing: _formLocked,
               child: Form(
                 key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 12),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '*',
-                                style: TextStyle(color: _colors.error),
-                              ),
-                              const TextSpan(
-                                text: ' wajib diisi',
-                                style: TextStyle(color: _gray),
-                              ),
-                            ],
-                          ),
-                          style: const TextStyle(fontSize: 11),
+                child: AppContentWidth(
+                  maxWidth: 1024,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = constraints.maxWidth >= 720;
+                      final information = _informationCard();
+                      final remaining = Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _workLocationCard(),
+                          const SizedBox(height: AppSpacing.sm),
+                          _additionalCard(),
+                        ],
+                      );
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
                         ),
-                      ),
-                      _informationCard(),
-                      const SizedBox(height: 12),
-                      _workLocationCard(),
-                      const SizedBox(height: 12),
-                      _additionalCard(),
-                    ],
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_isEditing)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.xs,
+                                ),
+                                child: Text(
+                                  _editingCompany ?? 'Edit lamaran',
+                                  style: _palette.typography.section,
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '*',
+                                      style: TextStyle(color: _colors.error),
+                                    ),
+                                    const TextSpan(text: ' wajib diisi'),
+                                  ],
+                                ),
+                                style: _palette.typography.label,
+                              ),
+                            ),
+                            if (wide)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: information),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: remaining),
+                                ],
+                              )
+                            else ...[
+                              information,
+                              const SizedBox(height: AppSpacing.sm),
+                              remaining,
+                            ],
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

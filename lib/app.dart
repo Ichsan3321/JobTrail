@@ -3,18 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
-import 'core/constants/app_tokens.dart';
 import 'core/constants/app_dates.dart';
 import 'core/routes/app_navigation.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_preference.dart';
+import 'core/theme/app_motion.dart';
+import 'core/theme/app_layout.dart';
 import 'data/jobtrail_repository.dart';
 import 'data/jobtrail_store.dart';
 import 'widgets/app_shell.dart';
+import 'widgets/bottom_navbar.dart';
+import 'screens/home/home_screen.dart';
 import 'screens/auth/auth_provider.dart';
 import 'screens/auth/auth_screen.dart';
 import 'screens/auth/auth_brand.dart';
 import 'screens/auth/auth_session_controller.dart';
-import 'screens/auth/cinematic_splash.dart';
+import 'screens/auth/session_splash.dart';
 
 typedef AccountRepositoryFactory = JobTrailRepository Function(String userId);
 
@@ -36,6 +40,7 @@ class JobTrailApp extends StatefulWidget {
     this.accountHomeBuilder,
     this.repositoryFactory,
     this.configurationError,
+    this.themePreference,
   });
 
   /// Debug-only shell harness. Profile/release always require the auth gate.
@@ -45,6 +50,7 @@ class JobTrailApp extends StatefulWidget {
   final AccountHomeBuilder? accountHomeBuilder;
   final AccountRepositoryFactory? repositoryFactory;
   final String? configurationError;
+  final ThemePreference? themePreference;
 
   /// Caller owns and disposes an injected store. Otherwise the app owns it.
   final JobTrailStore? store;
@@ -55,15 +61,22 @@ class JobTrailApp extends StatefulWidget {
 class _JobTrailAppState extends State<JobTrailApp> {
   late final JobTrailStore store = widget.store ?? JobTrailStore.demo();
   AppNavigation? _demoNavigation;
+  final ThemePreference _defaultTheme = ThemePreference();
   @override
   void dispose() {
     _demoNavigation?.dispose();
+    _defaultTheme.dispose();
     if (_demoNavigation != null && widget.store == null) store.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemePreferenceScope(
+    preference: widget.themePreference ?? _defaultTheme,
+    child: _buildApp(),
+  );
+
+  Widget _buildApp() {
     final error = widget.configurationError;
     if (error != null) {
       return _AppFrame(
@@ -92,9 +105,15 @@ class _JobTrailAppState extends State<JobTrailApp> {
 }
 
 class _AppFrame extends StatelessWidget {
-  const _AppFrame({super.key, this.navigatorKey, required this.home});
+  const _AppFrame({
+    super.key,
+    this.navigatorKey,
+    this.messengerKey,
+    required this.home,
+  });
 
   final GlobalKey<NavigatorState>? navigatorKey;
+  final GlobalKey<ScaffoldMessengerState>? messengerKey;
   final Widget home;
 
   @override
@@ -102,17 +121,13 @@ class _AppFrame extends StatelessWidget {
     title: 'JobTrail',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    darkTheme: AppTheme.midnight,
+    themeMode: ThemePreferenceScope.maybeOf(context)?.mode ?? ThemeMode.system,
+    themeAnimationDuration: MediaQuery.maybeDisableAnimationsOf(context) == true
+        ? Duration.zero
+        : AppMotion.theme,
     navigatorKey: navigatorKey,
-    builder: (context, child) => ColoredBox(
-      color: AppColors.background,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: child,
-        ),
-      ),
-    ),
+    scaffoldMessengerKey: messengerKey,
     home: home,
   );
 }
@@ -137,7 +152,21 @@ class _SessionApp extends StatefulWidget {
 
 class _SessionAppState extends State<_SessionApp> {
   late final _controller = AuthSessionController(widget.provider);
-  bool _splash = true;
+  final _authMessenger = GlobalKey<ScaffoldMessengerState>();
+
+  void _showResetSuccess(AuthSession recovery) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          recovery.phase != AuthPhase.recovery ||
+          _controller.state.phase != AuthPhase.signedOut) {
+        return;
+      }
+      _authMessenger.currentState?.showSnackBar(
+        const SnackBar(content: Text('Password berhasil diperbarui.')),
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -153,57 +182,47 @@ class _SessionAppState extends State<_SessionApp> {
       final state = _controller.state;
       final authHome = Builder(
         builder: (context) {
-          final content = _splash
-              ? CinematicSplash(
-                  key: const ValueKey('auth-startup-splash'),
-                  onComplete: () {
-                    if (mounted) setState(() => _splash = false);
-                  },
-                )
-              : switch (state.phase) {
-                  AuthPhase.loading => const Scaffold(
-                    body: Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'Memeriksa sesi',
-                      ),
-                    ),
-                  ),
-                  AuthPhase.error => _AccountMessage(
-                    title: 'Pemeriksaan sesi gagal.',
-                    message: state.issue!.message,
-                    actions: [
-                      FilledButton(
-                        onPressed: _controller.restore,
-                        child: const Text('Coba lagi'),
-                      ),
-                      TextButton(
-                        onPressed: _controller.signOut,
-                        child: const Text('Keluar'),
-                      ),
-                    ],
-                  ),
-                  _ => AuthScreen(
-                    key: ValueKey((state.phase, state.userId, state.issue)),
-                    provider: widget.provider,
-                    onEnter: () {},
-                    initialIssue: state.issue,
-                    cancelRecovery: state.phase == AuthPhase.recovery
-                        ? _controller.signOut
-                        : null,
-                  ),
-                };
+          final content = switch (state.phase) {
+            AuthPhase.loading => SessionSplash(
+              status: _controller.isSigningOut
+                  ? 'Keluar dari JobTrail…'
+                  : 'Memeriksa sesi',
+            ),
+            AuthPhase.error => _AccountMessage(
+              title: 'Pemeriksaan sesi gagal.',
+              message: state.issue!.message,
+              actions: [
+                FilledButton(
+                  onPressed: _controller.restore,
+                  child: const Text('Coba lagi'),
+                ),
+                TextButton(
+                  onPressed: _controller.signOut,
+                  child: const Text('Keluar'),
+                ),
+              ],
+            ),
+            _ => AuthScreen(
+              key: ValueKey((state.phase, state.userId, state.issue)),
+              provider: widget.provider,
+              onEnter: () {},
+              initialIssue: state.issue,
+              onResetComplete: () => _showResetSuccess(state),
+              cancelRecovery: state.phase == AuthPhase.recovery
+                  ? _controller.signOut
+                  : null,
+            ),
+          };
           return AnimatedSwitcher(
-            duration:
-                MediaQuery.disableAnimationsOf(context) ||
-                    state.phase == AuthPhase.error
+            duration: state.phase == AuthPhase.error
                 ? Duration.zero
-                : const Duration(milliseconds: 220),
+                : AppMotion.duration(context, AppMotion.page),
             child: content,
           );
         },
       );
       final account = _controller.account;
-      if (!_splash && account != null) {
+      if (account != null) {
         return _AccountScope(
           key: ValueKey(_controller.accountGeneration),
           session: account,
@@ -215,7 +234,7 @@ class _SessionAppState extends State<_SessionApp> {
           repositoryFactory: widget.repositoryFactory,
         );
       }
-      return _AppFrame(home: authHome);
+      return _AppFrame(home: authHome, messengerKey: _authMessenger);
     },
   );
 }
@@ -329,27 +348,24 @@ class _AccountScopeState extends State<_AccountScope> {
           email: widget.session.email,
         );
       }
-      final failed = _store.phase == StorePhase.error;
-      return _AccountMessage(
-        title: failed
-            ? 'Data JobTrail belum dapat dimuat'
-            : 'Memuat data JobTrail',
-        message: failed
-            ? (_store.failure?.issue.message ??
-                  RepositoryIssue.unexpected.message)
-            : 'Mengambil lamaran, agenda, dan dokumen akun Anda.',
-        actions: [
-          if (failed)
-            FilledButton(
-              onPressed: _store.refresh,
-              child: const Text('Coba lagi'),
-            )
-          else
-            const LinearProgressIndicator(
-              semanticsLabel: 'Memuat snapshot akun',
-            ),
-          TextButton(onPressed: widget.signOut, child: const Text('Keluar')),
-        ],
+      // Keep the released initial-read gate. The waiting surface shares the
+      // Home layout and shell geometry without exposing other destinations.
+      return Scaffold(
+        body: SafeArea(
+          child: HomeScreen(
+            store: _store,
+            navigation: _navigation,
+            displayName: widget.session.displayName,
+            exitPendingSnapshot: widget.signOut,
+          ),
+        ),
+        bottomNavigationBar: LegacyContentWidth(
+          child: BottomNavbar(
+            selectedTab: AppTab.home,
+            onSelected: null,
+            showIndicator: true,
+          ),
+        ),
       );
     },
   );
@@ -369,17 +385,19 @@ class _AccountMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          const AuthBrand(),
-          const SizedBox(height: 32),
-          Text(title, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 12),
-          Text(message, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 24),
-          ...actions,
-        ],
+      child: LegacyContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const AuthBrand(),
+            const SizedBox(height: 32),
+            Text(title, style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 12),
+            Text(message, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 24),
+            ...actions,
+          ],
+        ),
       ),
     ),
   );

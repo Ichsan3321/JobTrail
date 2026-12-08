@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/core/theme/app_palette.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
 import 'package:jobtrail/models/agenda.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/screens/schedule/schedule_agenda_card.dart';
-import 'package:jobtrail/widgets/status_chip.dart';
 
 Future<void> openSchedule(
   WidgetTester tester, {
@@ -117,15 +117,15 @@ void main() {
     for (var day = 15; day <= 21; day++) {
       expect(find.byKey(ValueKey('schedule-day-2026-11-$day')), findsOneWidget);
     }
-    expect(find.text('MIN'), findsOneWidget);
+    expect(find.text('Min'), findsOneWidget);
   });
 
   testWidgets('groups fixture agendas by WIB date with relative badge', (
     tester,
   ) async {
     await openSchedule(tester);
-    expect(find.text('SEN, 16 NOV', skipOffstage: false), findsOneWidget);
-    expect(find.text('SEL, 17 NOV', skipOffstage: false), findsOneWidget);
+    expect(find.text('Senin, 16 Nov', skipOffstage: false), findsOneWidget);
+    expect(find.text('Selasa, 17 Nov', skipOffstage: false), findsOneWidget);
     // 17 Nov is the reference date; 16 Nov is yesterday, so no "Besok".
     expect(find.text('Hari ini', skipOffstage: false), findsOneWidget);
     expect(find.text('Lewat', skipOffstage: false), findsOneWidget);
@@ -141,7 +141,10 @@ void main() {
     expect(find.text('10.00', skipOffstage: false), findsOneWidget);
     expect(find.text('13.00', skipOffstage: false), findsOneWidget);
     expect(
-      find.text('Nusa Digital · UI/UX Designer Intern', skipOffstage: false),
+      find.descendant(
+        of: find.byKey(const ValueKey('agenda-agenda-nusa')),
+        matching: find.text('UI/UX Designer Intern', skipOffstage: false),
+      ),
       findsOneWidget,
     );
   });
@@ -206,7 +209,7 @@ void main() {
       textOf(tester, 'schedule-summary-detail'),
       'Pilih tanggal lain atau ketuk "Semua" untuk melihat 2 agenda minggu ini.',
     );
-    expect(find.text('SAB, 21 NOV', skipOffstage: false), findsOneWidget);
+    expect(find.text('Sabtu, 21 Nov', skipOffstage: false), findsOneWidget);
     expect(
       find.text('Belum ada agenda di tanggal ini', skipOffstage: false),
       findsOneWidget,
@@ -308,9 +311,10 @@ void main() {
     final store = JobTrailStore.demo();
     addTearDown(store.dispose);
     await openSchedule(tester, store: store);
+    final agendaId = store.nextAgendaId();
     store.saveAgenda(
       Agenda(
-        id: store.nextAgendaId(),
+        id: agendaId,
         applicationId: 'app-lentera',
         type: AgendaType.interview,
         scheduledAt: DateTime.parse('2026-11-19T10:00:00+07:00').toUtc(),
@@ -322,11 +326,11 @@ void main() {
       textOf(tester, 'schedule-summary-title'),
       '2 agenda dalam 7 hari ke depan',
     );
-    await reveal(tester, find.text('KAM, 19 NOV'));
+    await reveal(tester, find.text('Kamis, 19 Nov'));
     expect(
-      find.text(
-        'Lentera Tech · Frontend Developer Intern',
-        skipOffstage: false,
+      find.descendant(
+        of: find.byKey(ValueKey('agenda-$agendaId')),
+        matching: find.text('Frontend Developer Intern'),
       ),
       findsOneWidget,
     );
@@ -498,22 +502,53 @@ void main() {
     expect(find.text('Nusa Digital'), findsOneWidget);
   });
 
-  test('agenda type colors reuse GSM status tokens', () {
-    expect(
-      ScheduleAgendaCard.typeForeground(AgendaType.test),
-      RecruitmentStatus.test.foreground,
-    );
-    expect(
-      ScheduleAgendaCard.typeBackground(AgendaType.test),
-      RecruitmentStatus.test.background,
-    );
-    expect(
-      ScheduleAgendaCard.typeForeground(AgendaType.interview),
-      RecruitmentStatus.interview.foreground,
-    );
-    expect(
-      ScheduleAgendaCard.typeBackground(AgendaType.interview),
-      RecruitmentStatus.interview.background,
-    );
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets('agenda type colors reuse theme status tokens: $brightness', (
+      tester,
+    ) async {
+      late BuildContext context;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: brightness,
+            extensions: [
+              brightness == Brightness.dark
+                  ? AppPalette.midnight
+                  : AppPalette.light,
+            ],
+          ),
+          home: Builder(
+            builder: (innerContext) {
+              context = innerContext;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      final palette = brightness == Brightness.dark
+          ? AppPalette.midnight
+          : AppPalette.light;
+
+      expect(Theme.of(context).extension<AppPalette>(), same(palette));
+
+      expect(
+        ScheduleAgendaCard.typeForeground(context, AgendaType.test),
+        palette.statusInk(RecruitmentStatus.test),
+      );
+      expect(
+        ScheduleAgendaCard.typeBackground(context, AgendaType.test),
+        palette.statusContainer(RecruitmentStatus.test),
+      );
+      expect(
+        ScheduleAgendaCard.typeForeground(context, AgendaType.interview),
+        palette.statusInk(RecruitmentStatus.interview),
+      );
+      expect(
+        ScheduleAgendaCard.typeBackground(context, AgendaType.interview),
+        palette.statusContainer(RecruitmentStatus.interview),
+      );
+    });
+  }
 }

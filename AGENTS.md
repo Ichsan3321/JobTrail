@@ -3,7 +3,19 @@
 **Versi 2.1 · Week 12 · 17 November 2026**  
 **TEKBER A, Kelompok 1, Institut Teknologi Sepuluh Nopember**  
 **Koordinator/integrator: Ichsan Ramadhan**  
-**Fase aktif:** persiapan fondasi bersama dan implementasi frontend Flutter.
+**Fase aktif:** Batch 08, integrasi database untuk proyek akademik V2.
+
+## Prioritas aktif per 8 Desember 2026
+
+Keputusan setelah demo 7 Desember bersama Mas Arya berlaku untuk V2 dan mendahului instruksi onboarding, roadmap, dan QA historis di bawah ini.
+
+1. Utamakan integrasi dan fungsi. Buktikan CRUD pada backend Supabase yang sudah dirilis dengan baca ulang, reload, dan isolasi akun.
+2. Pertahankan kontrak revisi, riwayat status, relasi dokumen, dan perlindungan retry. Gunakan RPC yang tersedia. Migrasi baru tidak otomatis diterapkan.
+3. Pertahankan autentikasi yang ada. Email tambahan bersifat opsional. Pertahankan UI saat ini kecuali ada hambatan fungsi.
+4. Kerjakan pada worktree pemulihan yang ditunjuk. Lindungi produksi v1.2.0 dan backup. Gunakan akun serta data sintetis saja setelah otorisasi target. Jangan push, merge, deploy, membaca data produksi, atau menjalankan migrasi produksi.
+5. Batch 08 mencakup pemeriksaan kontrak, perbaikan minimum, dan satu analisis Flutter. Batch 09 mencakup verifikasi database end-to-end dengan izin terpisah. Pertahankan PDF hosted dalam keadaan nonaktif. Penyiapan sandbox baru, worker, audit independen dan regresi penuh berada di luar batch aktif.
+
+Lihat [Roadmap Akademik V2](design/redesign/JOBTRAIL_V2_ACADEMIC_ROADMAP.md) dan [Checkpoint Batch 08](design/redesign/FLUTTER_BATCH_08_CHECKPOINT.md). Bagian Week 12 berikut merekam fondasi, tanggung jawab dan kontrak tim.
 
 > BACA SEBELUM MENGERJAKAN APA PUN. File ini berlaku untuk Codex, Claude Code, Gemini, Cursor, ChatGPT, Google AI Studio, dan asisten AI lain yang dipakai anggota. Tujuannya adalah menghasilkan satu aplikasi JobTrail, satu arsitektur, satu dataset, satu design system, dan satu laporan; bukan tujuh project terpisah. Week 12 di sini adalah rencana internal berdasarkan progres Week 11; instruksi resmi Week 12 dan deadline harus dikonfirmasi. Jangan menganggap seluruh target dalam file ini sebagai syarat resmi dosen.
 

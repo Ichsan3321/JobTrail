@@ -436,7 +436,10 @@ void main() {
         if (signOut) {
           await _tapAndSettle(tester, find.text('Keluar'));
           expect(provider.signOuts, 1);
-          expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+          expect(
+            find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+            findsOneWidget,
+          );
           expect(replacement.reads, 0);
         } else {
           provider.switchAccount(sameUser: true);

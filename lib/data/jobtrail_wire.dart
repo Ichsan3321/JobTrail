@@ -106,6 +106,13 @@ abstract final class JobTrailWire {
   static JobTrailSnapshot snapshot(Object? raw) {
     final root = object(raw);
     final revisionsRequired = root.containsKey('entity_revision_version');
+    final companyIdentitySupported = root.containsKey(
+      'company_identity_version',
+    );
+    if (companyIdentitySupported &&
+        positiveInt(root['company_identity_version']) != 1) {
+      throw const FormatException('unsupported company identity contract');
+    }
     if (revisionsRequired &&
         positiveInt(root['entity_revision_version']) != 1) {
       throw const FormatException('unsupported entity revision contract');
@@ -151,6 +158,7 @@ abstract final class JobTrailWire {
       return Application(
         id: id,
         company: text(row['company']),
+        companyId: companyId(row['company_lei']),
         position: text(row['position']),
         source: text(row['source']),
         appliedAt: date(row['applied_on']),
@@ -228,12 +236,27 @@ abstract final class JobTrailWire {
       history: history,
       applicationRevisions: revisions,
       hasEntityRevisions: revisionsRequired,
+      hasCompanyIdentity: companyIdentitySupported,
     );
   }
 
-  static WireObject application(String id, ApplicationDraft draft) => {
+  static String? companyId(Object? value) {
+    if (value == null) return null;
+    final id = text(value);
+    if (!RegExp(r'^[A-Z0-9]{18}[0-9]{2}$').hasMatch(id)) {
+      throw const FormatException('invalid company directory identity');
+    }
+    return id;
+  }
+
+  static WireObject application(
+    String id,
+    ApplicationDraft draft, {
+    bool includeCompanyIdentity = false,
+  }) => {
     'p_id': uuid(id),
     'p_company': draft.company,
+    if (includeCompanyIdentity) 'p_company_lei': companyId(draft.companyId),
     'p_position': draft.position,
     'p_source': draft.source,
     'p_applied_on': dateCode(draft.appliedAt),

@@ -1,0 +1,97 @@
+{
+  "profiles": [
+    {
+      "name": "320",
+      "width": 320,
+      "height": 852,
+      "screenshots": [
+        "320-login.png",
+        "320-home.png",
+        "320-long-content.png"
+      ],
+      "checkpoints": [
+        "login",
+        "home",
+        "long-content"
+      ]
+    },
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-splash.png",
+        "393-login.png",
+        "393-registration.png",
+        "393-forgot.png",
+        "393-request-received.png",
+        "393-reset.png",
+        "393-invalid-link.png",
+        "393-home-loading.png",
+        "393-home.png",
+        "393-account.png",
+        "393-sign-out.png",
+        "393-notifications.png",
+        "393-goal.png"
+      ],
+      "checkpoints": [
+        "splash",
+        "login",
+        "registration",
+        "forgot",
+        "request-received",
+        "reset",
+        "invalid-link",
+        "Google cancellation through offline provider",
+        "signed-out to actual Home through offline provider",
+        "home-loading",
+        "real snapshot wait to loaded content",
+        "home",
+        "account",
+        "sign-out",
+        "notifications",
+        "goal",
+        "account refresh, notifications, goal Escape, cancel and complete sign-out"
+      ]
+    },
+    {
+      "name": "768",
+      "width": 768,
+      "height": 900,
+      "screenshots": [
+        "768-login.png",
+        "768-home.png"
+      ],
+      "checkpoints": [
+        "login",
+        "home"
+      ]
+    },
+    {
+      "name": "1440",
+      "width": 1440,
+      "height": 900,
+      "screenshots": [
+        "1440-login.png",
+        "1440-home.png",
+        "1440-account.png",
+        "1440-sign-out.png",
+        "1440-notifications.png",
+        "1440-goal.png"
+      ],
+      "checkpoints": [
+        "login",
+        "home",
+        "account",
+        "sign-out",
+        "notifications",
+        "goal",
+        "account refresh, notifications, goal Escape, cancel and complete sign-out"
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.107"
+}

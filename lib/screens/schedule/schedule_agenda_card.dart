@@ -4,7 +4,7 @@ import '../../core/constants/app_tokens.dart';
 import '../../models/agenda.dart';
 import '../../models/application.dart';
 import '../../models/recruitment_status.dart';
-import '../../widgets/status_chip.dart';
+import '../../core/theme/app_palette.dart';
 import 'schedule_format.dart';
 
 /// Temporary S05 card following Figma ScheduleCard `269:3871`.
@@ -47,12 +47,14 @@ class ScheduleAgendaCard extends StatelessWidget {
     AgendaType.interview => RecruitmentStatus.interview,
     AgendaType.test => RecruitmentStatus.test,
   };
-  static Color typeForeground(AgendaType type) => _statusOf(type).foreground;
-  static Color typeBackground(AgendaType type) => _statusOf(type).background;
+  static Color typeForeground(BuildContext context, AgendaType type) =>
+      AppPalette.of(context).statusInk(_statusOf(type));
+  static Color typeBackground(BuildContext context, AgendaType type) =>
+      AppPalette.of(context).statusContainer(_statusOf(type));
 
   static TextStyle _style(
     double size, {
-    Color color = AppColors.navy,
+    required Color color,
     FontWeight weight = FontWeight.w400,
   }) => TextStyle(
     fontFamily: AppTypography.bodyFamily,
@@ -63,155 +65,90 @@ class ScheduleAgendaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = typeForeground(agenda.type);
-    final card = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 48,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    ScheduleFormat.timeWib(agenda.scheduledAt),
-                    style: _style(15, weight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text('WIB', style: _style(11, color: AppColors.gray)),
-              ],
-            ),
+    final palette = AppPalette.of(context);
+    final foreground = typeForeground(context, agenda.type);
+    final card = Material(
+      color: isPast ? palette.surfaceLow : palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: palette.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('agenda-${agenda.id}'),
+        onTap: onTap,
+        focusColor: palette.primaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
           ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Material(
-            color: AppColors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: ValueKey('agenda-${agenda.id}'),
-              onTap: onTap,
-              child: Padding(
-                // Right/top inset is smaller: the 44 px ⋮ target sits there.
-                padding: const EdgeInsets.fromLTRB(16, 6, 4, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(14) > 20
+                    ? 68
+                    : 48,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: typeBackground(agenda.type),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.chip,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.circle,
-                                    size: 6,
-                                    color: foreground,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      agenda.type.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: _style(
-                                        11,
-                                        color: foreground,
-                                        weight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        _menu(),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    // Model has no agenda title yet: fall back to type label.
                     Text(
-                      agenda.type.label,
-                      style: _style(15, weight: FontWeight.w700),
+                      ScheduleFormat.timeWib(agenda.scheduledAt),
+                      style: palette.typography.strong.copyWith(
+                        color: palette.primaryPressed,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${application.company} · ${application.position}',
-                      style: _style(12, color: AppColors.gray),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.border,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 1),
-                          child: Icon(
-                            Icons.videocam_outlined,
-                            size: 14,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            agenda.locationOrLink,
-                            style: _style(12, weight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
+                    Text('WIB', style: palette.typography.caption),
                   ],
                 ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      agenda.type.label,
+                      style: palette.typography.label.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(application.company, style: palette.typography.strong),
+                    Text(application.position, style: palette.typography.body),
+                    const SizedBox(height: 4),
+                    Text(agenda.locationOrLink, style: palette.typography.caption),
+                    if (agenda.notes.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(agenda.notes, style: palette.typography.caption),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              _menu(palette),
+            ],
           ),
         ),
-      ],
+      ),
     );
     if (!isPast) return card;
     return Opacity(
       key: ValueKey('agenda-past-${agenda.id}'),
-      opacity: 0.55,
+      opacity: .88,
       child: card,
     );
   }
 
   Widget _menuLabel(
+    AppPalette palette,
     IconData icon,
     String label, {
     required bool enabled,
-    Color color = AppColors.navy,
+    required Color color,
   }) {
-    // Disabled items keep their label but read as inactive (gated).
-    if (!enabled) color = AppColors.gray.withAlpha(140);
+    if (!enabled) color = palette.disabledText;
     return Row(
       children: [
         Icon(icon, size: 18, color: color),
@@ -224,18 +161,18 @@ class ScheduleAgendaCard extends StatelessWidget {
     );
   }
 
-  Widget _menu() => PopupMenuButton<_AgendaAction>(
+  Widget _menu(AppPalette palette) => PopupMenuButton<_AgendaAction>(
     key: ValueKey('agenda-menu-${agenda.id}'),
     tooltip: 'Aksi agenda',
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
-    color: AppColors.white,
+    color: palette.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: palette.outlineVariant),
     ),
-    icon: const Icon(Icons.more_vert, size: 20, color: AppColors.gray),
-    style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+    icon: Icon(Icons.more_vert, size: 20, color: palette.textSecondary),
+    style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     onSelected: (action) => switch (action) {
       _AgendaAction.edit => onEdit(),
       _AgendaAction.delete => onDelete(),
@@ -250,25 +187,27 @@ class ScheduleAgendaCard extends StatelessWidget {
                 enabled: false,
                 child: Text(
                   actionsNote,
-                  style: _style(12, color: AppColors.gray),
+                  style: _style(12, color: palette.textSecondary),
                 ),
               ),
       ),
-      _actionItem(_AgendaAction.edit, 'Ubah', Icons.edit_outlined),
+      _actionItem(palette, _AgendaAction.edit, 'Ubah', Icons.edit_outlined),
       _actionItem(
+        palette,
         _AgendaAction.delete,
         'Hapus',
         Icons.delete_outline,
-        color: RecruitmentStatus.rejected.foreground,
+        color: palette.error,
       ),
     ],
   );
 
   _AgendaMenuEntry _actionItem(
+    AppPalette palette,
     _AgendaAction action,
     String label,
     IconData icon, {
-    Color color = AppColors.navy,
+    Color? color,
   }) => _AgendaMenuEntry(
     availability: availability,
     builder: () {
@@ -277,7 +216,13 @@ class ScheduleAgendaCard extends StatelessWidget {
         key: ValueKey('agenda-menu-${action.name}'),
         value: action,
         enabled: enabled,
-        child: _menuLabel(icon, label, enabled: enabled, color: color),
+        child: _menuLabel(
+          palette,
+          icon,
+          label,
+          enabled: enabled,
+          color: color ?? palette.textPrimary,
+        ),
       );
     },
   );

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
+import 'package:jobtrail/widgets/app_task_overlay.dart';
 import 'package:jobtrail/data/jobtrail_repository.dart';
 import 'package:jobtrail/data/jobtrail_store.dart';
 import 'package:jobtrail/models/recruitment_status.dart';
 import 'package:jobtrail/widgets/app_shell.dart';
+import 'package:jobtrail/widgets/app_button.dart';
 
 import 'home_persistence_test.dart' show application, snapshotAt;
 import 'jobtrail_persistence_test.dart' show TestSession, mount;
@@ -25,35 +27,44 @@ Future<void> openStreakCard(WidgetTester tester) async {
     find.text('Konsistensi mingguan'),
     120,
     scrollable: find.descendant(
-      of: find.byType(BottomSheet),
+      of: find.byType(AppTaskLayout),
       matching: find.byType(Scrollable),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-Future<void> expectSeparateActionLane(WidgetTester tester) async {
+Future<void> expectClearContentLane(WidgetTester tester) async {
   final scroll = find.descendant(
     of: find.byKey(contentKey),
     matching: find.byType(Scrollable),
   );
+  tester.state<ScrollableState>(scroll).position.jumpTo(0);
+  await tester.pumpAndSettle();
+  expect(find.byKey(fabKey).hitTestable(), findsOneWidget);
+  final viewport = tester.getRect(find.byKey(contentKey));
+  final action = tester.getRect(find.byKey(fabKey));
+  expect(viewport.overlaps(action), isTrue);
+  expect(
+    action.bottom,
+    lessThanOrEqualTo(
+      tester.getRect(find.byKey(const ValueKey('nav-home'))).top,
+    ),
+  );
+
   await tester.scrollUntilVisible(
-    find.text('Lamaran Terbaru'),
+    find.text('Lamaran terbaru'),
     160,
     scrollable: scroll,
   );
   await tester.pumpAndSettle();
-  final viewport = tester.getRect(find.byKey(contentKey));
-  final fab = tester.getRect(find.byKey(fabKey));
-  final count = find.textContaining('Terdaftar');
+  final count = find.byKey(const ValueKey('home-see-board'));
   await tester.ensureVisible(count);
-  expect(viewport.overlaps(fab), isFalse);
-  expect(tester.getRect(count).overlaps(fab), isFalse);
-  expect(count.hitTestable(), findsOneWidget);
   expect(
-    tester.getRect(find.byKey(const ValueKey('nav-home'))).top,
-    greaterThan(fab.bottom),
+    tester.getRect(count).overlaps(tester.getRect(find.byKey(fabKey))),
+    isFalse,
   );
+  expect(count.hitTestable(), findsOneWidget);
   expect(tester.takeException(), isNull);
 }
 
@@ -63,7 +74,7 @@ void main() {
   ) async {
     final repo = FakeJobTrailRepository(() => snapshotAt(instant, []));
     await mount(tester, TestSession(), (_) => repo);
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
     expect(find.text('0 dari 8 lamaran'), findsOneWidget);
     await openStreakCard(tester);
     expect(find.text('Belum ada aktivitas lamaran tercatat.'), findsOneWidget);
@@ -82,7 +93,7 @@ void main() {
     );
     final repoB = FakeJobTrailRepository(() => snapshotAt(instant, []));
     await mount(tester, session, (id) => id == 'owner-a' ? repoA : repoB);
-    expect(find.text('Streak · 2 minggu'), findsOneWidget);
+    expect(find.text('Streak 2 minggu'), findsOneWidget);
     final semantics = tester.ensureSemantics();
 
     await openStreakCard(tester);
@@ -118,16 +129,16 @@ void main() {
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.text('Muat ulang data'))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 1 minggu'), findsOneWidget);
+    expect(find.text('Streak 1 minggu'), findsOneWidget);
     session.changes.add(session.signedIn('owner-b'));
     await tester.pumpAndSettle();
-    expect(find.text('Streak · 0 minggu'), findsOneWidget);
-    expect(find.text('Streak · 1 minggu'), findsNothing);
+    expect(find.text('Streak 0 minggu'), findsOneWidget);
+    expect(find.text('Streak 1 minggu'), findsNothing);
     expect(repoA.disposed, isTrue);
   });
 
   testWidgets(
-    '320px backend, large text and disabled FAB keep count scrollable',
+    '320px backend, large text and disabled Add keep count scrollable',
     (tester) async {
       final repo = FakeJobTrailRepository(
         () => snapshotAt(instant, [
@@ -142,10 +153,7 @@ void main() {
       repo.read = () => throw const RepositoryFailure(RepositoryIssue.network);
       await store.refresh();
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<FloatingActionButton>(find.byKey(fabKey)).onPressed,
-        isNull,
-      );
+      expect(tester.widget<AppButton>(find.byKey(fabKey)).onPressed, isNull);
       await tester.scrollUntilVisible(
         find.byKey(goalKey),
         100,
@@ -159,7 +167,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Tutup'));
       await tester.pumpAndSettle();
-      await expectSeparateActionLane(tester);
+      await expectClearContentLane(tester);
     },
   );
 
@@ -168,7 +176,7 @@ void main() {
     const Size(393, 852),
     const Size(1280, 900),
   ]) {
-    testWidgets('enabled mock FAB leaves the recent count clear at $size', (
+    testWidgets('enabled mock Add leaves the recent count clear at $size', (
       tester,
     ) async {
       tester.view.physicalSize = size;
@@ -181,11 +189,8 @@ void main() {
         JobTrailApp(showAuthentication: false, store: store),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<FloatingActionButton>(find.byKey(fabKey)).onPressed,
-        isNotNull,
-      );
-      await expectSeparateActionLane(tester);
+      expect(tester.widget<AppButton>(find.byKey(fabKey)).onPressed, isNotNull);
+      await expectClearContentLane(tester);
     });
   }
 }

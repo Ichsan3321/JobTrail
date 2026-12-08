@@ -7,124 +7,16 @@ class _BoardFilter {
   final Set<String> sources;
 }
 
-/// Shared sheet chrome per Figma: white, top radius 28, handle, title + close.
-class _SheetFrame extends StatelessWidget {
-  const _SheetFrame({
-    required this.header,
-    required this.children,
-    this.spacing = 16,
-  });
-  final Widget header;
-  final List<Widget> children;
-  final double spacing;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
-      color: AppColors.white,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          10,
-          20,
-          28 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: const ShapeDecoration(
-                  color: AppColors.border,
-                  shape: StadiumBorder(),
-                ),
-              ),
-            ),
-            SizedBox(height: spacing),
-            header,
-            for (final child in children) ...[SizedBox(height: spacing), child],
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton();
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Tutup',
-    child: Material(
-      color: AppColors.background,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => Navigator.of(context).pop(),
-        child: const SizedBox(
-          width: kMinInteractiveDimension,
-          height: kMinInteractiveDimension,
-          child: Icon(Icons.close, size: 18, color: AppColors.navy),
-        ),
-      ),
-    ),
-  );
-}
-
-class _SheetButton extends StatelessWidget {
-  const _SheetButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.primary = false,
-  });
-  final String label;
-
-  /// Null renders the button disabled (e.g. while a remote write is pending).
-  final VoidCallback? onPressed;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) => Opacity(
-    opacity: onPressed == null ? 0.5 : 1,
-    child: Material(
-      color: primary ? AppColors.primary : AppColors.primaryLight,
-      borderRadius: BorderRadius.circular(AppRadius.button),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.button),
-        onTap: onPressed,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 50),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: _jakarta(
-              15,
-              FontWeight.w700,
-              primary ? AppColors.white : AppColors.primaryDark,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// Figma 173:3304 Sheet/Filter & Urutkan. Changes apply only on Terapkan.
 class _FilterSheet extends StatefulWidget {
-  const _FilterSheet({required this.initial, required this.sources});
+  const _FilterSheet({
+    required this.initial,
+    required this.sources,
+    required this.actions,
+  });
   final _BoardFilter initial;
   final List<String> sources;
+  final AppTaskActions<_BoardFilter> actions;
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
@@ -139,107 +31,95 @@ class _FilterSheetState extends State<_FilterSheet> {
   });
 
   @override
-  Widget build(BuildContext context) => _SheetFrame(
-    spacing: 18,
-    header: Row(
+  Widget build(BuildContext context) => AppTaskLayout(
+    title: 'Filter & Urutkan',
+    onDismiss: widget.actions.dismiss,
+    dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Filter & Urutkan',
-                style: _jakarta(18, FontWeight.w800, AppColors.navy),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Atur tampilan daftar lamaranmu',
-                style: _jakarta(12, FontWeight.w400, AppColors.gray),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Urutkan berdasarkan',
+              style: _jakarta(13, FontWeight.w700, AppPalette.of(context).navy),
+            ),
+            for (final option in BoardSort.values) ...[
+              const SizedBox(height: AppSpacing.xs),
+              _SortOption(
+                key: ValueKey('board-sheet-sort-${option.name}'),
+                label: option.sheetLabel,
+                selected: option == _sort,
+                onTap: () => setState(() => _sort = option),
               ),
             ],
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sumber lowongan',
+              style: _jakarta(13, FontWeight.w700, AppPalette.of(context).navy),
+            ),
+            const SizedBox(height: 10),
+            if (widget.sources.isEmpty)
+              Text(
+                'Belum ada sumber lowongan tercatat.',
+                style: _jakarta(
+                  12,
+                  FontWeight.w400,
+                  AppPalette.of(context).gray,
+                ),
+              )
+            else
+              Wrap(
+                spacing: AppSpacing.xs,
+                children: [
+                  for (final source in widget.sources)
+                    _HitArea(
+                      key: ValueKey('board-sheet-source-$source'),
+                      onTap: () => _toggleSource(source),
+                      child: _SourceChip(
+                        label: source,
+                        selected: _sources.contains(source),
+                        onTap: () => _toggleSource(source),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    ),
+    footer: Row(
+      children: [
+        Expanded(
+          child: AppButton(
+            key: const ValueKey('board-sheet-reset'),
+            label: 'Reset',
+            kind: AppButtonKind.secondary,
+            onPressed: () => setState(() {
+              _sort = BoardSort.newest;
+              _sources = {};
+            }),
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
-        const _CloseButton(),
+        Expanded(
+          flex: 2,
+          child: AppButton(
+            key: const ValueKey('board-sheet-apply'),
+            label: 'Terapkan Filter',
+            onPressed: () => widget.actions.complete(
+              _BoardFilter(sort: _sort, sources: Set.unmodifiable(_sources)),
+            ),
+          ),
+        ),
       ],
     ),
-    children: [
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Urutkan berdasarkan',
-            style: _jakarta(13, FontWeight.w700, AppColors.navy),
-          ),
-          for (final option in BoardSort.values) ...[
-            const SizedBox(height: AppSpacing.xs),
-            _SortOption(
-              key: ValueKey('board-sheet-sort-${option.name}'),
-              label: option.sheetLabel,
-              selected: option == _sort,
-              onTap: () => setState(() => _sort = option),
-            ),
-          ],
-        ],
-      ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Sumber lowongan',
-            style: _jakarta(13, FontWeight.w700, AppColors.navy),
-          ),
-          const SizedBox(height: 10),
-          if (widget.sources.isEmpty)
-            Text(
-              'Belum ada sumber lowongan tercatat.',
-              style: _jakarta(12, FontWeight.w400, AppColors.gray),
-            )
-          else
-            Wrap(
-              spacing: AppSpacing.xs,
-              children: [
-                for (final source in widget.sources)
-                  _HitArea(
-                    key: ValueKey('board-sheet-source-$source'),
-                    onTap: () => _toggleSource(source),
-                    child: _SourceChip(
-                      label: source,
-                      selected: _sources.contains(source),
-                      onTap: () => _toggleSource(source),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-      Row(
-        children: [
-          SizedBox(
-            width: 110,
-            child: _SheetButton(
-              key: const ValueKey('board-sheet-reset'),
-              label: 'Reset',
-              onPressed: () => setState(() {
-                _sort = BoardSort.newest;
-                _sources = {};
-              }),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _SheetButton(
-              key: const ValueKey('board-sheet-apply'),
-              label: 'Terapkan Filter',
-              primary: true,
-              onPressed: () => Navigator.of(context).pop(
-                _BoardFilter(sort: _sort, sources: Set.unmodifiable(_sources)),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
   );
 }
 
@@ -259,11 +139,15 @@ class _SortOption extends StatelessWidget {
     selected: selected,
     inMutuallyExclusiveGroup: true,
     child: Material(
-      color: selected ? AppColors.primaryLight : AppColors.white,
+      color: selected
+          ? AppPalette.of(context).primaryLight
+          : AppPalette.of(context).white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.button),
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
+          color: selected
+              ? AppPalette.of(context).primary
+              : AppPalette.of(context).border,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -278,14 +162,20 @@ class _SortOption extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: _jakarta(14, FontWeight.w600, AppColors.navy),
+                  style: _jakarta(
+                    14,
+                    FontWeight.w600,
+                    AppPalette.of(context).navy,
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
                 size: 20,
-                color: selected ? AppColors.primary : AppColors.border,
+                color: selected
+                    ? AppPalette.of(context).primary
+                    : AppPalette.of(context).border,
               ),
             ],
           ),
@@ -310,10 +200,14 @@ class _SourceChip extends StatelessWidget {
     selected: selected,
     button: true,
     child: Material(
-      color: selected ? AppColors.primaryLight : AppColors.white,
+      color: selected
+          ? AppPalette.of(context).primaryLight
+          : AppPalette.of(context).white,
       shape: StadiumBorder(
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
+          color: selected
+              ? AppPalette.of(context).primary
+              : AppPalette.of(context).border,
         ),
       ),
       child: InkWell(
@@ -327,7 +221,9 @@ class _SourceChip extends StatelessWidget {
             style: _jakarta(
               13,
               FontWeight.w600,
-              selected ? AppColors.primaryDark : AppColors.navy,
+              selected
+                  ? AppPalette.of(context).primaryDark
+                  : AppPalette.of(context).navy,
             ),
           ),
         ),
@@ -338,9 +234,17 @@ class _SourceChip extends StatelessWidget {
 
 /// Figma 173:3582 Sheet/Pratinjau Lamaran. Pops `true` for Buka Detail.
 class _PreviewSheet extends StatefulWidget {
-  const _PreviewSheet({required this.store, required this.applicationId});
+  const _PreviewSheet({
+    super.key,
+    required this.store,
+    required this.applicationId,
+    required this.onDetail,
+    this.onClose,
+  });
   final JobTrailStore store;
   final String applicationId;
+  final VoidCallback? onClose;
+  final VoidCallback onDetail;
 
   @override
   State<_PreviewSheet> createState() => _PreviewSheetState();
@@ -378,6 +282,47 @@ class _PreviewSheetState extends State<_PreviewSheet> {
 
   bool get _statusBlocked => _statusIntentOpen || _storeBlocksStatus;
 
+  Completer<RecruitmentStatus?>? _statusChoice;
+  RecruitmentStatus? _initialStatus;
+
+  bool backFromStatus() {
+    if (_statusChoice == null) return true;
+    _finishStatusChoice(null);
+    return false;
+  }
+
+  void _finishStatusChoice(RecruitmentStatus? status) {
+    final choice = _statusChoice;
+    if (choice == null) return;
+    setState(() => _statusChoice = null);
+    choice.complete(status);
+  }
+
+  @override
+  void dispose() {
+    _statusChoice?.complete(null);
+    super.dispose();
+  }
+
+  Future<RecruitmentStatus?> _pickStatus(RecruitmentStatus current) {
+    if (widget.onClose == null) {
+      return showAppTask<RecruitmentStatus>(
+        context,
+        builder: (_, actions) => _StatusPickerSheet(
+          current: current,
+          onDismiss: actions.dismiss,
+          onSelected: actions.complete,
+        ),
+      );
+    }
+    final choice = Completer<RecruitmentStatus?>();
+    setState(() {
+      _statusChoice = choice;
+      _initialStatus = current;
+    });
+    return choice.future;
+  }
+
   Future<void> _changeStatus(Application app) async {
     if (_statusBlocked) return;
     // W13-011: capture the revision the user is looking at when the intent
@@ -391,11 +336,7 @@ class _PreviewSheetState extends State<_PreviewSheet> {
       _committedAwaitingReload = false;
     });
     try {
-      final status = await showModalBottomSheet<RecruitmentStatus>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (_) => _StatusPickerSheet(current: current),
-      );
+      final status = await _pickStatus(current);
       // Route ownership: the preview must still be the active route (no
       // logout, account switch, or other route on top) before dispatching.
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
@@ -519,21 +460,18 @@ class _PreviewSheetState extends State<_PreviewSheet> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) {
+      if (_statusChoice != null) {
+        return _StatusPickerSheet(
+          current: _initialStatus!,
+          onDismiss: () => _finishStatusChoice(null),
+          onSelected: _finishStatusChoice,
+        );
+      }
       final app = widget.store.applicationById(widget.applicationId);
       if (app == null) {
-        return _SheetFrame(
-          header: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Lamaran tidak ditemukan.',
-                  style: _jakarta(15, FontWeight.w700, AppColors.navy),
-                ),
-              ),
-              const _CloseButton(),
-            ],
-          ),
-          children: const [],
+        return _PreviewLayout(
+          onClose: widget.onClose,
+          children: const [Text('Lamaran tidak ditemukan.')],
         );
       }
       final documents = [
@@ -543,38 +481,48 @@ class _PreviewSheetState extends State<_PreviewSheet> {
       final now = widget.store.referenceInstantUtc;
       final agenda = _highlightAgenda(widget.store.agendasFor(app.id), now);
       final upcoming = agenda != null && _isUpcoming(agenda, now);
-      return _SheetFrame(
-        header: Row(
+      return _PreviewLayout(
+        onClose: widget.onClose,
+        identity: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            StatusChip(status: app.status, compact: true),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              app.company,
+              key: const ValueKey('board-preview-company'),
+              style: AppPalette.of(context).typography.section,
+            ),
+            Text(app.position, style: AppPalette.of(context).typography.body),
+          ],
+        ),
+        footer: Row(
+          children: [
+            if (_canChangeStatus)
+              Expanded(
+                child: AppButton(
+                  key: const ValueKey('board-preview-status'),
+                  label: 'Ubah Status',
+                  kind: AppButtonKind.secondary,
+                  loadingLabel: _store.isMutating ? 'Menyimpan…' : null,
+                  onPressed: _statusBlocked ? null : () => _changeStatus(app),
+                ),
+              ),
+            if (_canChangeStatus) const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _CardStatusChip(status: app.status),
-                  const SizedBox(height: 6),
-                  Text(
-                    app.company,
-                    key: const ValueKey('board-preview-company'),
-                    style: _jakarta(20, FontWeight.w800, AppColors.navy),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    app.position,
-                    style: _jakarta(14, FontWeight.w700, AppColors.primary),
-                  ),
-                ],
+              child: AppButton(
+                key: const ValueKey('board-preview-detail'),
+                label: 'Buka Detail',
+                onPressed: widget.onDetail,
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            const _CloseButton(),
           ],
         ),
         children: [
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: AppPalette.of(context).background,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
@@ -613,7 +561,8 @@ class _PreviewSheetState extends State<_PreviewSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: RecruitmentStatus.interview.background,
+                color: AppPalette.of(context)
+                    .statusContainer(RecruitmentStatus.interview),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -621,7 +570,8 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                   Icon(
                     Icons.calendar_today_outlined,
                     size: 20,
-                    color: RecruitmentStatus.interview.foreground,
+                    color: AppPalette.of(context)
+                        .statusInk(RecruitmentStatus.interview),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -633,13 +583,18 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                           style: _jakarta(
                             11,
                             FontWeight.w700,
-                            RecruitmentStatus.interview.foreground,
+                            AppPalette.of(context)
+                                .statusInk(RecruitmentStatus.interview),
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _formatAgenda(agenda),
-                          style: _jakarta(13, FontWeight.w700, AppColors.navy),
+                          style: _jakarta(
+                            13,
+                            FontWeight.w700,
+                            AppPalette.of(context).navy,
+                          ),
                         ),
                       ],
                     ),
@@ -652,12 +607,20 @@ class _PreviewSheetState extends State<_PreviewSheet> {
             children: [
               Text(
                 'Catatan',
-                style: _jakarta(13, FontWeight.w700, AppColors.navy),
+                style: _jakarta(
+                  13,
+                  FontWeight.w700,
+                  AppPalette.of(context).navy,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 app.notes.trim().isEmpty ? 'Belum ada catatan.' : app.notes,
-                style: _jakarta(13, FontWeight.w400, AppColors.gray),
+                style: _jakarta(
+                  13,
+                  FontWeight.w400,
+                  AppPalette.of(context).gray,
+                ),
               ),
             ],
           ),
@@ -670,7 +633,7 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                 style: _jakarta(
                   12,
                   FontWeight.w600,
-                  RecruitmentStatus.rejected.foreground,
+                  AppPalette.of(context).statusInk(RecruitmentStatus.rejected),
                 ),
               ),
             ),
@@ -683,7 +646,11 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                     child: Text(
                       notice.text,
                       key: const ValueKey('board-preview-notice'),
-                      style: _jakarta(12, FontWeight.w600, AppColors.gray),
+                      style: _jakarta(
+                        12,
+                        FontWeight.w600,
+                        AppPalette.of(context).gray,
+                      ),
                     ),
                   ),
                 ),
@@ -695,27 +662,6 @@ class _PreviewSheetState extends State<_PreviewSheet> {
                   ),
               ],
             ),
-          Row(
-            children: [
-              if (_canChangeStatus)
-                Expanded(
-                  child: _SheetButton(
-                    key: const ValueKey('board-preview-status'),
-                    label: _store.isMutating ? 'Menyimpan…' : 'Ubah Status',
-                    onPressed: _statusBlocked ? null : () => _changeStatus(app),
-                  ),
-                ),
-              if (_canChangeStatus) const SizedBox(width: 10),
-              Expanded(
-                child: _SheetButton(
-                  key: const ValueKey('board-preview-detail'),
-                  label: 'Buka Detail',
-                  primary: true,
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ),
-            ],
-          ),
         ],
       );
     },
@@ -737,14 +683,19 @@ class _InfoItem extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: _jakarta(11, FontWeight.w400, AppColors.gray)),
+        Text(
+          label,
+          style: _jakarta(11, FontWeight.w400, AppPalette.of(context).gray),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           style: _jakarta(
             13,
             FontWeight.w700,
-            accent ? AppColors.primaryDark : AppColors.navy,
+            accent
+                ? AppPalette.of(context).primaryDark
+                : AppPalette.of(context).navy,
           ),
         ),
       ],
@@ -754,33 +705,92 @@ class _InfoItem extends StatelessWidget {
 
 /// Status picker for the preview's Ubah Status. No S02 Figma frame exists for
 /// this step; it reuses the sheet chrome and shared status colors.
-class _StatusPickerSheet extends StatelessWidget {
-  const _StatusPickerSheet({required this.current});
-  final RecruitmentStatus current;
+class _PreviewLayout extends StatelessWidget {
+  const _PreviewLayout({
+    required this.onClose,
+    required this.children,
+    this.identity,
+    this.footer,
+  });
+  final VoidCallback? onClose;
+  final Widget? identity;
+  final Widget? footer;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => _SheetFrame(
-    spacing: 12,
-    header: Row(
+  Widget build(BuildContext context) {
+    final contents = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Text(
-            'Ubah Status',
-            style: _jakarta(18, FontWeight.w800, AppColors.navy),
+        ?identity,
+        for (final child in children) ...[
+          const SizedBox(height: AppSpacing.sm),
+          child,
+        ],
+      ],
+    );
+    if (onClose case final close?) {
+      return AppTaskLayout(
+        key: const ValueKey('board-preview'),
+        title: 'Pratinjau Lamaran',
+        onDismiss: close,
+        dragHandle: true,
+        body: contents,
+        footer: footer,
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Pratinjau Lamaran',
+            style: AppPalette.of(context).typography.label
+                .copyWith(color: AppPalette.of(context).gray),
           ),
-        ),
-        const _CloseButton(),
+          const SizedBox(height: AppSpacing.md),
+          contents,
+          if (footer case final actions?) ...[
+            const SizedBox(height: AppSpacing.md),
+            actions,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPickerSheet extends StatelessWidget {
+  const _StatusPickerSheet({
+    required this.current,
+    required this.onDismiss,
+    required this.onSelected,
+  });
+  final RecruitmentStatus current;
+  final VoidCallback onDismiss;
+  final ValueChanged<RecruitmentStatus> onSelected;
+
+  @override
+  Widget build(BuildContext context) => AppTaskLayout(
+    title: 'Ubah Status',
+    onDismiss: onDismiss,
+    dragHandle: MediaQuery.sizeOf(context).width < AppLayout.tablet,
+    body: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final status in RecruitmentStatus.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: _SortOption(
+              key: ValueKey('board-status-${status.name}'),
+              label: status.label,
+              selected: status == current,
+              onTap: () => onSelected(status),
+            ),
+          ),
       ],
     ),
-    children: [
-      for (final status in RecruitmentStatus.values)
-        _SortOption(
-          key: ValueKey('board-status-${status.name}'),
-          label: status.label,
-          selected: status == current,
-          onTap: () => Navigator.of(context).pop(status),
-        ),
-    ],
   );
 }
 
@@ -795,34 +805,38 @@ class _NoMatch extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: AppColors.border, width: 1.5),
+      border: Border.all(color: AppPalette.of(context).border, width: 1.5),
     ),
     child: Column(
       children: [
         Container(
           width: 48,
           height: 48,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryLight,
+          decoration: BoxDecoration(
+            color: AppPalette.of(context).primaryLight,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.search, size: 22, color: AppColors.primary),
+          child: Icon(
+            Icons.search,
+            size: 22,
+            color: AppPalette.of(context).primary,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'Tidak ada lamaran yang cocok',
           textAlign: TextAlign.center,
-          style: _jakarta(15, FontWeight.w800, AppColors.navy),
+          style: _jakarta(15, FontWeight.w800, AppPalette.of(context).navy),
         ),
         const SizedBox(height: 4),
         Text(
           'Coba kata kunci lain atau ubah filter status.',
           textAlign: TextAlign.center,
-          style: _jakarta(12, FontWeight.w400, AppColors.gray),
+          style: _jakarta(12, FontWeight.w400, AppPalette.of(context).gray),
         ),
         const SizedBox(height: AppSpacing.md),
         IntrinsicWidth(
-          child: _SheetButton(
+          child: AppButton(
             key: const ValueKey('board-reset-search'),
             label: 'Reset Pencarian',
             onPressed: onReset,

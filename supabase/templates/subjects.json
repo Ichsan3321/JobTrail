@@ -1,0 +1,106 @@
+{
+  "confirmation": {
+    "subject": "Selamat datang di JobTrail — konfirmasi email kamu",
+    "file": "confirmation.html",
+    "kind": "link",
+    "priority": "Core candidate, compare hosted contract before approval",
+    "dashboard": "Confirm sign up",
+    "section": "Authentication emails"
+  },
+  "recovery": {
+    "subject": "JobTrail — reset kata sandi kamu",
+    "file": "recovery.html",
+    "kind": "link",
+    "priority": "Core candidate, compare hosted contract before approval",
+    "dashboard": "Reset password",
+    "section": "Authentication emails"
+  },
+  "magic_link": {
+    "subject": "JobTrail — tautan masuk akun",
+    "file": "magic_link.html",
+    "kind": "link",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Magic link or OTP",
+    "section": "Authentication emails"
+  },
+  "email_change": {
+    "subject": "JobTrail — konfirmasi perubahan email",
+    "file": "email_change.html",
+    "kind": "link",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Change email address",
+    "section": "Authentication emails"
+  },
+  "invite": {
+    "subject": "Undangan untuk bergabung dengan JobTrail",
+    "file": "invite.html",
+    "kind": "link",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Invite user",
+    "section": "Authentication emails"
+  },
+  "reauthentication": {
+    "subject": "JobTrail — kode verifikasi akun",
+    "file": "reauthentication.html",
+    "kind": "otp",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Reauthentication",
+    "section": "Authentication emails"
+  },
+  "password_changed": {
+    "subject": "JobTrail — kata sandi telah diubah",
+    "file": "password_changed.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Password changed",
+    "section": "Security notifications"
+  },
+  "email_changed": {
+    "subject": "JobTrail — alamat email telah diubah",
+    "file": "email_changed.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Email address changed",
+    "section": "Security notifications"
+  },
+  "identity_linked": {
+    "subject": "JobTrail — metode masuk baru terhubung",
+    "file": "identity_linked.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Sign-in method linked",
+    "section": "Security notifications"
+  },
+  "identity_unlinked": {
+    "subject": "JobTrail — metode masuk dilepas",
+    "file": "identity_unlinked.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Sign-in method removed",
+    "section": "Security notifications"
+  },
+  "phone_changed": {
+    "subject": "JobTrail — nomor telepon telah diubah",
+    "file": "phone_changed.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Phone number changed",
+    "section": "Security notifications"
+  },
+  "mfa_factor_enrolled": {
+    "subject": "JobTrail — metode verifikasi ditambahkan",
+    "file": "mfa_factor_enrolled.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Verification method added",
+    "section": "Security notifications"
+  },
+  "mfa_factor_unenrolled": {
+    "subject": "JobTrail — metode verifikasi dilepas",
+    "file": "mfa_factor_unenrolled.html",
+    "kind": "notice",
+    "priority": "Optional, project flow and exact hosted changes require separate approval",
+    "dashboard": "Verification method removed",
+    "section": "Security notifications"
+  }
+}

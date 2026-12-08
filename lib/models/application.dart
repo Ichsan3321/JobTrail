@@ -13,6 +13,7 @@ enum WorkType {
 class ApplicationDraft {
   ApplicationDraft({
     required this.company,
+    this.companyId,
     required this.position,
     required this.source,
     required this.appliedAt,
@@ -24,6 +25,10 @@ class ApplicationDraft {
     List<String> documentIds = const [],
   }) : documentIds = List.unmodifiable(documentIds);
   final String company;
+
+  /// Optional legal-entity identifier selected from the company directory.
+  /// Legacy and manual applications only need the display name.
+  final String? companyId;
   final String position;
   final String source;
   final DateTime appliedAt;
@@ -40,6 +45,7 @@ class Application extends ApplicationDraft {
   Application({
     required this.id,
     required super.company,
+    super.companyId,
     required super.position,
     required super.source,
     required super.appliedAt,
@@ -55,6 +61,7 @@ class Application extends ApplicationDraft {
       Application(
         id: id,
         company: draft.company.trim(),
+        companyId: draft.companyId,
         position: draft.position.trim(),
         source: draft.source.trim(),
         appliedAt: draft.appliedAt,
@@ -67,6 +74,7 @@ class Application extends ApplicationDraft {
       );
   ApplicationDraft withStatus(RecruitmentStatus value) => ApplicationDraft(
     company: company,
+    companyId: companyId,
     position: position,
     source: source,
     appliedAt: appliedAt,

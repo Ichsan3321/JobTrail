@@ -111,9 +111,24 @@ class JobTrailStore extends ChangeNotifier {
   Future<void>? _refresh;
   DocumentMutationRecovery? _documentRecovery;
   bool _hasEntityRevisions = false;
+  bool _hasCompanyIdentity = false;
+
+  bool get supportsCompanyIdentity => !isConnected || _hasCompanyIdentity;
   final _agendaRecovery = <String, _AgendaMutationRecovery>{};
 
   bool get isConnected => _repository != null;
+
+  DocumentBinaryRepository? get documentFiles {
+    if (_disposed || _sessionSuspended) return null;
+    final repository = _repository;
+    return repository is DocumentBinaryRepository ? repository : null;
+  }
+
+  RecoverableDocumentPdfRepository? get cloudDocumentFiles {
+    final files = documentFiles;
+    return files is RecoverableDocumentPdfRepository ? files : null;
+  }
+
   bool get allowsLocalWrites => !isConnected && !_disposed;
   StorePhase get phase => _phase;
   RepositoryFailure? get failure => _failure;
@@ -226,6 +241,7 @@ class JobTrailStore extends ChangeNotifier {
       _referenceDate = snapshot.referenceDate;
       _serverInstant = snapshot.referenceInstantUtc;
       _hasEntityRevisions = snapshot.hasEntityRevisions;
+      _hasCompanyIdentity = snapshot.hasCompanyIdentity;
       _reconcileAgendaMutations();
       _weeklyGoal = WeeklyGoal(target: 8, weekStart: _weekStart(referenceDate));
       _phase = _applications.isEmpty && _agendas.isEmpty && _documents.isEmpty
@@ -258,10 +274,16 @@ class JobTrailStore extends ChangeNotifier {
   Future<CommittedMutation<T>> _mutate<T>(
     Future<T> Function(JobTrailRepository repository) operation, {
     void Function(T receipt, bool snapshotCurrent)? onCommitted,
+    bool checkWithoutSnapshot = false,
   }) async {
     _requireActive();
     final repository = _repository;
-    if (repository == null || !canWriteRemote) {
+    if (repository == null ||
+        (!canWriteRemote &&
+            !(checkWithoutSnapshot &&
+                !_sessionSuspended &&
+                !isRefreshing &&
+                !isMutating))) {
       throw const RepositoryFailure(RepositoryIssue.busy);
     }
     final generation = _snapshotGeneration;
@@ -418,11 +440,28 @@ class JobTrailStore extends ChangeNotifier {
     AppDocument item,
     SaveMode mode, {
     int? expectedRevision,
+    PdfSelection? pdf,
   }) async {
     _requireDocumentMutationAvailable();
     return _mutate(
-      (repo) =>
-          repo.saveDocument(item, mode, expectedRevision: expectedRevision),
+      (repo) {
+        if (pdf == null) {
+          return repo.saveDocument(
+            item,
+            mode,
+            expectedRevision: expectedRevision,
+          );
+        }
+        if (repo is! DocumentBinaryRepository) {
+          throw const RepositoryFailure(RepositoryIssue.forbidden);
+        }
+        return repo.savePdf(
+          item,
+          mode,
+          pdf,
+          expectedRevision: expectedRevision,
+        );
+      },
       onCommitted: (receipt, current) {
         if (mode == SaveMode.update) {
           _rememberDocumentReceipt((
@@ -436,6 +475,47 @@ class JobTrailStore extends ChangeNotifier {
         }
       },
     );
+  }
+
+  Future<CommittedMutation<PdfOperationCheck>> checkPdfOperation(
+    String operationId,
+  ) {
+    final files = cloudDocumentFiles;
+    if (files == null) {
+      throw const RepositoryFailure(RepositoryIssue.authentication);
+    }
+    return _mutate(
+      (_) => files.checkPdfOperation(operationId),
+      checkWithoutSnapshot: true,
+      onCommitted: (check, current) {
+        if (check.receipt case final receipt?) {
+          _rememberPdfReceipt(receipt, current);
+        }
+      },
+    );
+  }
+
+  Future<CommittedMutation<DocumentReceipt>> resumePdfOperation(
+    String operationId,
+  ) {
+    final files = cloudDocumentFiles;
+    if (files == null) {
+      throw const RepositoryFailure(RepositoryIssue.authentication);
+    }
+    _requireDocumentMutationAvailable();
+    return _mutate(
+      (_) => files.resumePdfOperation(operationId),
+      onCommitted: _rememberPdfReceipt,
+    );
+  }
+
+  void _rememberPdfReceipt(DocumentReceipt receipt, bool current) {
+    _rememberDocumentReceipt((
+      id: receipt.id,
+      expectedRevision: receipt.revision == null ? null : receipt.revision! - 1,
+      updateReceipt: receipt,
+      reconciled: false,
+    ), current);
   }
 
   Future<CommittedMutation<String>> deleteDocumentRemote(
@@ -514,6 +594,7 @@ class JobTrailStore extends ChangeNotifier {
     _revisions.clear();
     _serverInstant = null;
     _hasEntityRevisions = false;
+    _hasCompanyIdentity = false;
   }
 
   /// Current injected reference instant, normalized to UTC.

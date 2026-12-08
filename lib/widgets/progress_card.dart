@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
+import '../core/theme/app_palette.dart';
 
 class ProgressCard extends StatelessWidget {
   const ProgressCard({super.key, required this.achieved, required this.target});
@@ -18,8 +19,8 @@ class ProgressCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           LinearProgressIndicator(
             value: target <= 0 ? 0 : (achieved / target).clamp(0.0, 1.0),
-            color: AppColors.mint,
-            backgroundColor: AppColors.primaryLight,
+            color: AppPalette.of(context).mint,
+            backgroundColor: AppPalette.of(context).primaryLight,
           ),
         ],
       ),

@@ -300,15 +300,9 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('nav-home')));
       await tester.pumpAndSettle();
-      final interviewCard = find
-          .ancestor(
-            of: find.textContaining('mendatang'),
-            matching: find.byType(Column),
-          )
-          .first;
       expect(
-        find.descendant(of: interviewCard, matching: find.text('2')),
-        findsOneWidget,
+        tester.widget<Text>(find.byKey(const ValueKey('home-interview'))).data,
+        '2',
       );
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('home-total'))).data,

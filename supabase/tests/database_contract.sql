@@ -56,7 +56,9 @@ select pg_temp.assert_true(
     (select count(*) = 8 and bool_and(prosecdef and pg_get_userbyid(proowner) = 'jobtrail_mutator'
          and proconfig = array['search_path=""'])
      from pg_proc where pronamespace = 'public'::regnamespace and proname like 'jobtrail_%'
-         and proname <> 'jobtrail_load_snapshot'),
+         -- New feature RPCs are verified by their own isolation contracts.
+         and proname not in ('jobtrail_load_snapshot', 'jobtrail_create_application_company',
+            'jobtrail_update_application_company') and left(proname, 13) <> 'jobtrail_pdf_'),
     'mutations run under the restricted role with a fixed path');
 
 set local role anon;

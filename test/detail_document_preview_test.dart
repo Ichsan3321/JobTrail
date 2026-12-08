@@ -41,6 +41,7 @@ void main() {
       addTearDown(() => store.removeListener(onChange));
       final cvButton = find.byKey(const ValueKey('detail-document-doc-cv'));
       await tester.ensureVisible(cvButton);
+      await tester.pumpAndSettle();
       await tester.tap(cvButton);
       await tester.pumpAndSettle();
       final sheet = find.byKey(const ValueKey('document-preview-sheet'));
@@ -70,6 +71,7 @@ void main() {
         const ValueKey('detail-document-doc-portfolio'),
       );
       await tester.ensureVisible(portfolioButton);
+      await tester.pumpAndSettle();
       await tester.tap(portfolioButton);
       await tester.pumpAndSettle();
       expect(

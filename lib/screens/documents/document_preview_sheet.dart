@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_tokens.dart';
+import '../../core/theme/app_palette.dart';
+import '../../core/theme/app_motion.dart';
+import 'document_pdf.dart';
+import 'document_reading_pane.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/app_document.dart';
 import '../../models/application.dart';
@@ -9,44 +12,101 @@ Future<void> showDocumentPreview(
   BuildContext context, {
   required JobTrailStore store,
   required String documentId,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-  ),
-  builder: (context) => ListenableBuilder(
-    listenable: store,
-    builder: (context, _) {
-      final document = store.documentById(documentId);
-      if (document == null) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Dokumen tidak tersedia.'),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Tutup'),
-                ),
-              ],
+}) {
+  final repository = store.documentFiles;
+  final initial = store.documentById(documentId);
+  if (repository != null &&
+      initial != null &&
+      repository.fileFor(initial) != null) {
+    return Navigator.of(context).push<void>(
+      AppMotion.pageRoute<void>(
+        context,
+        builder: (readerContext) => Scaffold(
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: store,
+              builder: (context, _) {
+                final document = store.documentById(documentId);
+                if (!identical(store.documentFiles, repository) ||
+                    !store.hasSnapshot ||
+                    document == null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const BackButton(),
+                      const Expanded(
+                        child: DocumentPdfMessage(
+                          icon: Icons.description_outlined,
+                          message: 'Dokumen tidak tersedia.',
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return DocumentReadingPane(
+                  document: document,
+                  repository: repository,
+                  canWrite: false,
+                  linked: [
+                    for (final app in store.applications)
+                      if (app.documentIds.contains(documentId))
+                        '${app.company} · ${app.position}',
+                  ],
+                  onBack: () => Navigator.of(readerContext).maybePop(),
+                  isAuthorized: (file) {
+                    final current = store.documentById(documentId);
+                    return store.hasSnapshot &&
+                        identical(store.documentFiles, repository) &&
+                        current != null &&
+                        repository.fileFor(current) == file;
+                  },
+                );
+              },
             ),
           ),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final document = store.documentById(documentId);
+        if (document == null) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Dokumen tidak tersedia.'),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Tutup'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        final linked = store.applications
+            .where((app) => app.documentIds.contains(documentId))
+            .toList();
+        return _DocumentPreviewSheet(
+          document: document,
+          linkedApplications: linked,
         );
-      }
-      final linked = store.applications
-          .where((app) => app.documentIds.contains(documentId))
-          .toList();
-      return _DocumentPreviewSheet(
-        document: document,
-        linkedApplications: linked,
-      );
-    },
-  ),
-);
+      },
+    ),
+  );
+}
 
 class _DocumentPreviewSheet extends StatelessWidget {
   const _DocumentPreviewSheet({
@@ -73,7 +133,7 @@ class _DocumentPreviewSheet extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: AppPalette.of(context).border,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -81,13 +141,13 @@ class _DocumentPreviewSheet extends StatelessWidget {
           const SizedBox(height: 18),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Pratinjau Metadata',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: AppPalette.of(context).navy,
                   ),
                 ),
               ),
@@ -111,12 +171,12 @@ class _DocumentPreviewSheet extends StatelessWidget {
             _MetadataRow(label: 'Catatan', value: document.notes),
           if (linkedApplications.isNotEmpty) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Terhubung dengan lamaran',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.navy,
+                color: AppPalette.of(context).navy,
               ),
             ),
             const SizedBox(height: 4),
@@ -125,7 +185,7 @@ class _DocumentPreviewSheet extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '• ${application.company} — ${application.position}',
-                  style: AppTypography.caption,
+                  style: AppPalette.of(context).typography.caption,
                 ),
               ),
           ],
@@ -134,13 +194,16 @@ class _DocumentPreviewSheet extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.primaryLight,
+              color: AppPalette.of(context).primaryLight,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'Ini hanya pratinjau metadata. File PDF/DOCX belum diunggah '
               'dan belum dapat dibuka.',
-              style: TextStyle(fontSize: 11, color: AppColors.primaryDark),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).primaryDark,
+              ),
             ),
           ),
         ],
@@ -160,13 +223,16 @@ class _MetadataRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final labelText = Text(label, style: AppTypography.caption);
+        final labelText = Text(
+          label,
+          style: AppPalette.of(context).typography.caption,
+        );
         final valueText = Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: AppColors.navy,
+            color: AppPalette.of(context).navy,
           ),
         );
         if (constraints.maxWidth < 280 ||

@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jobtrail/app.dart';
 import 'package:jobtrail/screens/auth/auth_provider.dart';
-import 'package:jobtrail/screens/auth/cinematic_splash.dart';
+import 'package:jobtrail/screens/auth/session_splash.dart';
 
 Future<void> tapText(WidgetTester tester, String text) async {
-  final finder = find.text(text);
+  final finder = text == 'Masuk ke JobTrail'
+      ? find.widgetWithText(FilledButton, text)
+      : find.text(text);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -53,7 +55,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 2800));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(SessionSplash), findsOneWidget);
       expect(find.byKey(const ValueKey('S01')), findsNothing);
       provider.session.completeError(StateError('offline'));
       await tester.pumpAndSettle();
@@ -76,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Memproses permintaan'), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton).first).onPressed,
         isNull,
@@ -91,14 +93,15 @@ void main() {
     },
   );
   testWidgets(
-    'real startup animates then remains signed out; demo is explicit',
+    'startup resolves without a minimum delay and the debug demo stays explicit',
     (tester) async {
       await tester.pumpWidget(const JobTrailApp(showAuthentication: true));
-      expect(find.byType(CinematicSplash), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1200));
-      expect(find.byType(CinematicSplash), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Lanjutkan perjalananmu'), findsOneWidget);
+      expect(find.byType(SessionSplash), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('S01')), findsNothing);
       await tapText(tester, 'Demo pengembangan: buka Home tanpa login');
       expect(find.byKey(const ValueKey('S01')), findsOneWidget);
@@ -173,13 +176,18 @@ void main() {
       );
     },
   );
-  testWidgets('reduced motion skips cinematic animation', (tester) async {
+  testWidgets('reduced motion leaves resolved Login interactive', (
+    tester,
+  ) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await launch(tester);
-    expect(find.byType(CinematicSplash), findsNothing);
-    expect(find.text('Masuk ke JobTrail'), findsOneWidget);
+    expect(find.byType(SessionSplash), findsNothing);
+    expect(
+      find.widgetWithText(FilledButton, 'Masuk ke JobTrail'),
+      findsOneWidget,
+    );
   });
   testWidgets('auth pages remain scrollable at narrow width and 2x text', (
     tester,

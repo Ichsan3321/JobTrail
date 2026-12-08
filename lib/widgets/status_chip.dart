@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_tokens.dart';
 import '../models/recruitment_status.dart';
+import '../core/theme/app_palette.dart';
 
 extension RecruitmentStatusColors on RecruitmentStatus {
   Color get foreground => switch (this) {
@@ -23,19 +24,24 @@ extension RecruitmentStatusColors on RecruitmentStatus {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.status});
+  const StatusChip({super.key, required this.status, this.compact = false});
   final RecruitmentStatus status;
+  final bool compact;
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: status.background,
+      color: AppPalette.of(context).statusContainer(status),
       borderRadius: BorderRadius.circular(AppRadius.chip),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 12,
+        vertical: compact ? 4 : 8,
+      ),
       child: Text(
         status.label,
-        style: AppTypography.label.copyWith(color: status.foreground),
+        style: AppPalette.of(context).typography.metadata
+            .copyWith(color: AppPalette.of(context).statusInk(status)),
       ),
     ),
   );

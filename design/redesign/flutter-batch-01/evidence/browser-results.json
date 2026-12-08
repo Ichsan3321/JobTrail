@@ -1,0 +1,77 @@
+{
+  "profiles": [
+    {
+      "name": "320",
+      "width": 320,
+      "height": 852,
+      "screenshots": [
+        "320-components.png"
+      ],
+      "checkpoints": [
+        "components",
+        "preview action opens; outside pointer dismisses"
+      ]
+    },
+    {
+      "name": "393",
+      "width": 393,
+      "height": 852,
+      "screenshots": [
+        "393-components.png",
+        "393-overlay.png"
+      ],
+      "checkpoints": [
+        "components",
+        "overlay",
+        "preview action opens; outside pointer dismisses"
+      ]
+    },
+    {
+      "name": "768",
+      "width": 768,
+      "height": 900,
+      "screenshots": [
+        "768-components.png"
+      ],
+      "checkpoints": [
+        "components",
+        "preview action opens; outside pointer dismisses"
+      ]
+    },
+    {
+      "name": "1440",
+      "width": 1440,
+      "height": 900,
+      "screenshots": [
+        "1440-components.png",
+        "1440-overlay.png",
+        "1440-popover.png",
+        "1440-blur.png",
+        "1440-shimmer.png",
+        "1440-reduced-motion.png",
+        "1440-cached-refresh.png"
+      ],
+      "checkpoints": [
+        "components",
+        "overlay",
+        "preview action opens; outside pointer dismisses",
+        "draft Escape then restore and save feedback",
+        "popover",
+        "blur",
+        "shimmer",
+        "reduced-motion",
+        "cached-refresh",
+        "shimmer changes frames; reduced frames stable; cached refresh"
+      ]
+    }
+  ],
+  "externalRequests": [
+    "https://fonts.gstatic.com",
+    "https://fonts.gstatic.com",
+    "https://fonts.gstatic.com",
+    "https://fonts.gstatic.com"
+  ],
+  "runtimeErrors": [],
+  "resourceErrors": [],
+  "chrome": "Chrome/158.0.8127.107"
+}
