@@ -23,3 +23,13 @@ Source comparison against the released `v1.2.0` tag (`d55b3e6`) found identical 
 | Authentication callback | NOT RUN | NOT RUN |
 
 The exact approved HTML, subjects, and consolidated owner dashboard instructions are in the [template runbook](../../supabase/templates/README.md#hosted-application-and-rollback). The owner can now inspect and back up both live entries, compare their token semantics, apply the two approved edits only if they match, and run one synthetic attempt per flow. If a save cannot be read back or a previously working callback breaks, restore the backed-up values and original default/custom state as documented. The 39 prior local preview cases were reused. No Flutter changes, rebuilds or deployments were made.
+
+## Owner follow-up | 8 December 2026
+
+The owner reports that both approved branded templates were saved manually in Supabase. Signup confirmation reached Gmail Spam, the confirmation link worked, and the account could subsequently log in. Recovery email reached Gmail and rendered as expected. Password reset callback completion remains unverified. These are owner-reported outcomes. This session did not inspect the live template bodies, their backup, or either inbox. The earlier rows record what the agent could verify before the owner's manual update.
+
+The owner also reports that Google Sign-In was initially disabled on localhost because the local defines omitted `JOBTRAIL_GOOGLE_OAUTH_ENABLED`. With the flag explicitly set to `true`, Google authentication succeeded on localhost. The current application exposes Google sign-in only on Web when the configured origin matches. Android Google sign-in remains unsupported in the packaged app and was not tested. [Batch 12B deployment preparation](FLUTTER_BATCH_12B_CHECKPOINT.md)
+
+## Hosted V2 deployment follow-up | 8 December 2026
+
+The approved branded templates remained in place during V2 publication. Vercel served the expected login build and the three callback query routes. The work session could not modify or read back the Supabase redirect allowlist. The owner reports adding and verifying exactly the three authorized V2 entries, with 11 total redirects. Existing Site URL, V1 and localhost redirects, and Android deep links remain in place. No Google Cloud change was made. Redirect configuration is PASS on owner dashboard evidence. Hosted email delivery, Gmail rendering at this origin, and actual callback outcomes are pending owner evidence. Earlier Gmail and localhost results remain owner-reported historical evidence. [Deployment QA matrix](FLUTTER_BATCH_12B_CHECKPOINT.md#hosted-qa-matrix)

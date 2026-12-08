@@ -27,3 +27,7 @@ No application change, analyzer rerun, signup/resend attempt, dashboard mutation
 
 **Batch 11 recommendation:** Prepare the academic demo using the already verified confirmed account and persistence flows. If fresh signup is needed for the demo, close the one targeted email check first. Defer infrastructure changes and limit any UI refinement to issues that block the demo. Suggested commit `docs(auth): record Batch 10 signup confirmation investigation`.
 
+
+## Owner follow-up | 8 December 2026
+
+Following manual installation of the two branded auth templates, the owner reports that signup confirmation reached Gmail Spam, the link confirmed the account, and subsequent login succeeded. The owner also reports recovery email delivery and Gmail rendering. Recovery callback completion, primary Inbox placement for signup, and the cause of the original reported non-delivery remain unverified. [Batch 12B email checkpoint](FLUTTER_BATCH_12B_AUTH_EMAIL_CHECKPOINT.md)
