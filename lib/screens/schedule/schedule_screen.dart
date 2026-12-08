@@ -6,7 +6,6 @@ import '../../core/constants/app_dates.dart';
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_layout.dart';
 import '../../widgets/app_skeleton.dart';
-import '../auth/auth_brand.dart';
 import '../../core/routes/app_navigation.dart';
 import '../../data/jobtrail_store.dart';
 import '../../data/jobtrail_repository.dart';
@@ -563,21 +562,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     child: child,
   );
 
-  Widget _titleRow() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _titleRow() => Row(
     children: [
-      Row(
-        children: [
-          const Expanded(child: AuthBrand(size: 32, tagline: false)),
-          const SizedBox(width: AppSpacing.xs),
-          _addButton(),
-        ],
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text('Jadwal Seleksi', style: _palette.typography.heading),
+        ),
       ),
-      const SizedBox(height: AppSpacing.xs),
-      Semantics(
-        header: true,
-        child: Text('Jadwal Seleksi', style: _palette.typography.heading),
-      ),
+      const SizedBox(width: AppSpacing.xs),
+      _addButton(),
     ],
   );
 

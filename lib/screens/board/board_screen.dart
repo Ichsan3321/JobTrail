@@ -424,13 +424,14 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const _Logo(),
-      const SizedBox(width: AppSpacing.sm),
       Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Board Lamaran', style: AppPalette.of(context).typography.section),
+            Text(
+              'Board Lamaran',
+              style: AppPalette.of(context).typography.section,
+            ),
             const SizedBox(height: 2),
             Text(
               'Pantau status setiap lamaranmu',
@@ -483,43 +484,6 @@ class _Header extends StatelessWidget {
           ),
         ),
     ],
-  );
-}
-
-/// Same official logo assets and composition as S01 Home.
-class _Logo extends StatelessWidget {
-  const _Logo();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'JobTrail',
-    image: true,
-    child: SizedBox(
-      width: 40,
-      height: 40,
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/home/logo-background.png'),
-          ),
-          Positioned(
-            left: 20.3,
-            top: 8.3,
-            width: 6.4,
-            height: 6.4,
-            child: Image.asset('assets/home/logo-dot.png'),
-          ),
-          Positioned(
-            left: 13,
-            top: 16,
-            width: 12,
-            height: 17,
-            child: Image.asset('assets/home/logo-letter.png'),
-          ),
-        ],
-      ),
-    ),
   );
 }
 

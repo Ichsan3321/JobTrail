@@ -7,7 +7,6 @@ import '../../core/theme/app_motion.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_skeleton.dart';
 import '../../widgets/app_task_overlay.dart';
-import '../auth/auth_brand.dart';
 import 'document_pdf.dart';
 import 'document_reading_pane.dart';
 import '../../data/jobtrail_repository.dart';
@@ -263,27 +262,33 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
           ],
         );
-        final header = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        final header = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Expanded(child: AuthBrand(tagline: false, size: 32)),
-                AppButton(
-                  label: wide ? 'Tambah Dokumen' : 'Tambah',
-                  icon: Icons.add,
-                  onPressed: _canWriteDocuments
-                      ? () => _openDocumentForm()
-                      : null,
-                ),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Dokumen Saya',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  Text(
+                    '${store.documents.length} dokumen karier',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: AppPalette.of(context).gray),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Text('Dokumen', style: Theme.of(context).textTheme.headlineMedium),
-            Text(
-              '${store.documents.length} dokumen karier',
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppPalette.of(context).gray),
+            const SizedBox(width: AppSpacing.sm),
+            AppButton(
+              label: wide ? 'Tambah Dokumen' : 'Tambah',
+              icon: Icons.add,
+              onPressed: _canWriteDocuments ? () => _openDocumentForm() : null,
             ),
           ],
         );

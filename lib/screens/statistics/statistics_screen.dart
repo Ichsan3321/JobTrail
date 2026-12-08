@@ -10,7 +10,6 @@ import '../../core/theme/app_layout.dart';
 import '../../core/theme/app_motion.dart';
 import '../../data/jobtrail_repository.dart';
 import '../../widgets/app_skeleton.dart';
-import '../auth/auth_brand.dart';
 import '../schedule/schedule_format.dart';
 import '../../data/jobtrail_store.dart';
 import '../../models/application.dart';
@@ -163,8 +162,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             return ListView(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               children: [
-                const AuthBrand(size: 32, tagline: false),
-                const SizedBox(height: 4),
                 Semantics(
                   header: true,
                   child: Text(
