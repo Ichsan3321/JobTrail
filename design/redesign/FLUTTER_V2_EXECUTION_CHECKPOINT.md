@@ -1,5 +1,8 @@
 # JobTrail V2 · Engineering execution checkpoint
 
+**Arsip checkpoint rencana sebelumnya.** Keputusan pasca-demo 7 Desember 2026 memindahkan fokus ke CRUD yang benar-benar persisten pada backend yang sudah dirilis. Lanjutkan dari [Roadmap Akademik V2](JOBTRAIL_V2_ACADEMIC_ROADMAP.md) dan [Checkpoint Batch 08](FLUTTER_BATCH_08_CHECKPOINT.md). Instruksi sandbox dan pipeline di bawah ini adalah riwayat dan tidak menentukan batch aktif.
+
+
 ## Baseline and authority
 
 Worktree `C:/JobTrail/.build/flutter-v2`, branch `redesign/flutter-v2`, starting commit `6d71467a0908cf3ea02ff089178d8656288bd3dc`. Stable tag `v1.2.0` remains `d55b3e652d45e4048967beffd58c4bd514733ae5`. The starting V2 worktree contained unrelated untracked `app/`, `docs/tracing/`, `resources/` and `routes/`. These and the other checkout are outside scope. The approved [engineering handoff](../../../../design/redesign/stitch-final/JOBTRAIL_V2_ENGINEERING_HANDOFF.md), [frozen GSM](../../../../design/redesign/stitch-final/JOBTRAIL_V2_GSM.md), [prototype manifest](../../../../design/redesign/stitch-final/JOBTRAIL_V2_PROTOTYPE_MANIFEST.md) and [acceptance requirements](../../../../design/redesign/stitch-final/JOBTRAIL_V2_FLUTTER_ACCEPTANCE_MATRIX.md) are in the original checkout.

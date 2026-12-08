@@ -106,7 +106,10 @@ abstract final class JobTrailWire {
   static JobTrailSnapshot snapshot(Object? raw) {
     final root = object(raw);
     final revisionsRequired = root.containsKey('entity_revision_version');
-    if (root.containsKey('company_identity_version') &&
+    final companyIdentitySupported = root.containsKey(
+      'company_identity_version',
+    );
+    if (companyIdentitySupported &&
         positiveInt(root['company_identity_version']) != 1) {
       throw const FormatException('unsupported company identity contract');
     }
@@ -233,6 +236,7 @@ abstract final class JobTrailWire {
       history: history,
       applicationRevisions: revisions,
       hasEntityRevisions: revisionsRequired,
+      hasCompanyIdentity: companyIdentitySupported,
     );
   }
 

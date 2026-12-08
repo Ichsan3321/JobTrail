@@ -144,7 +144,7 @@ class SupabaseJobTrailRepository implements JobTrailRepository {
   JobTrailSnapshot _decodeSnapshot(Object? raw) {
     final root = JobTrailWire.object(raw);
     final snapshot = JobTrailWire.snapshot(root);
-    _companyIdentitySupported = root['company_identity_version'] == 1;
+    _companyIdentitySupported = snapshot.hasCompanyIdentity;
     return snapshot;
   }
 

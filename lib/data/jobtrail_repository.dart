@@ -18,6 +18,7 @@ class JobTrailSnapshot {
     required Iterable<StatusHistory> history,
     required Map<String, int> applicationRevisions,
     this.hasEntityRevisions = false,
+    this.hasCompanyIdentity = false,
   }) : applications = List.unmodifiable(applications),
        agendas = List.unmodifiable(agendas),
        documents = List.unmodifiable(documents),
@@ -32,6 +33,7 @@ class JobTrailSnapshot {
   final List<StatusHistory> history;
   final Map<String, int> applicationRevisions;
   final bool hasEntityRevisions;
+  final bool hasCompanyIdentity;
 }
 
 enum RepositoryIssue {

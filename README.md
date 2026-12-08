@@ -5,7 +5,10 @@ Job & Internship Application Tracker untuk mahasiswa dan fresh graduate. Flutter
 Tujuh screen terintegrasi tersedia di mode demo dengan `JobTrailStore` in-memory.
 Mode Supabase memuat snapshot akun setelah login email/password. Home, Board,
 Detail, Jadwal, Dokumen dan Statistik membaca data akun yang sama dari AppShell.
-Form Tambah/Edit dan aksi tulis menunggu integrasi layar.
+V2 mengirim perubahan lewat RPC aplikasi, agenda, dan metadata dokumen. Verifikasi
+persistensi hosted V2 menunggu Batch 09. Agenda Edit/Hapus dalam mode terhubung
+memerlukan flag uji dan snapshot revisi yang didukung. PDF hosted tetap nonaktif.
+Lihat [Roadmap Akademik V2](design/redesign/JOBTRAIL_V2_ACADEMIC_ROADMAP.md).
 
 ## Menjalankan
 

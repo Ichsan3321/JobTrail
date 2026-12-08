@@ -111,6 +111,9 @@ class JobTrailStore extends ChangeNotifier {
   Future<void>? _refresh;
   DocumentMutationRecovery? _documentRecovery;
   bool _hasEntityRevisions = false;
+  bool _hasCompanyIdentity = false;
+
+  bool get supportsCompanyIdentity => !isConnected || _hasCompanyIdentity;
   final _agendaRecovery = <String, _AgendaMutationRecovery>{};
 
   bool get isConnected => _repository != null;
@@ -238,6 +241,7 @@ class JobTrailStore extends ChangeNotifier {
       _referenceDate = snapshot.referenceDate;
       _serverInstant = snapshot.referenceInstantUtc;
       _hasEntityRevisions = snapshot.hasEntityRevisions;
+      _hasCompanyIdentity = snapshot.hasCompanyIdentity;
       _reconcileAgendaMutations();
       _weeklyGoal = WeeklyGoal(target: 8, weekStart: _weekStart(referenceDate));
       _phase = _applications.isEmpty && _agendas.isEmpty && _documents.isEmpty
@@ -590,6 +594,7 @@ class JobTrailStore extends ChangeNotifier {
     _revisions.clear();
     _serverInstant = null;
     _hasEntityRevisions = false;
+    _hasCompanyIdentity = false;
   }
 
   /// Current injected reference instant, normalized to UTC.

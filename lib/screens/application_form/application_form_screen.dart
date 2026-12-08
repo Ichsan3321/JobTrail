@@ -402,7 +402,7 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
       final salaryText = _salary.text.trim();
       draft = ApplicationDraft(
         company: _company.text.trim(),
-        companyId: _companyId,
+        companyId: widget.store.supportsCompanyIdentity ? _companyId : null,
         position: _position.text.trim(),
         source: _source.trim(),
         appliedAt: _appliedAt,
@@ -768,7 +768,8 @@ class _ApplicationFormScreenState extends State<ApplicationFormScreen> {
     final remoteIds = app.documentIds.toSet();
     final draftIds = draft.documentIds.toSet();
     return app.company == draft.company &&
-        app.companyId == draft.companyId &&
+        (!widget.store.supportsCompanyIdentity ||
+            app.companyId == draft.companyId) &&
         app.position == draft.position &&
         app.source == draft.source &&
         app.appliedAt.year == draft.appliedAt.year &&
