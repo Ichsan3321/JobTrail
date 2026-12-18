@@ -1,3 +1,15 @@
+## Anggota Kelompok 1 — Teknologi Berkembang A
+
+| Nama | NRP | Username GitHub |
+|---|---|---|
+| Ichsan Ramadhan | 5026241126 | [Ichsan3321](https://github.com/Ichsan3321) |
+| Muhammad Hanif Syahnandra | 5026241176 | [Hanif1410](https://github.com/Hanif1410) |
+| Lenno Andhika Pramudya Arkadewa | 5026241057 | [lenno057](https://github.com/lenno057) |
+| Muhammad Rifqi Ahnaf Novanto | 5026241118 | [rifqiahnaf](https://github.com/rifqiahnaf) |
+| Fachriza Rizky Susanto | 5026241092 | [fachrizarizky](https://github.com/fachrizarizky) |
+| Ahmad Farhad Mabrury | 5026241034 | [Gopaarrr](https://github.com/Gopaarrr) |
+| Muhammad Ziyaad Syafiq | 5026241193 | [Uziey](https://github.com/Uziey) |
+
 # JobTrail V2
 
 JobTrail membantu mahasiswa dan lulusan baru mencatat lamaran kerja atau magang, memantau tahapan rekrutmen, mengatur agenda, dan mengelola metadata dokumen. Proyek ini dibuat untuk mata kuliah Emerging Technology di Institut Teknologi Sepuluh Nopember.
